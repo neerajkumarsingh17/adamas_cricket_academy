@@ -16,6 +16,7 @@ from .master_data import (
     PaymentType,
     Programme,
     Season,
+    StudentCodeSequence,
     TrainingType,
     Venue,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "PaymentType",
     "Programme",
     "Season",
+    "StudentCodeSequence",
     "TimeStampedModel",
     "TrainingType",
     "Venue",

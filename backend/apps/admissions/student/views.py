@@ -253,8 +253,8 @@ class AdmissionApproveView(APIView):
         # bypass — Administration/Accounts, who already confirmed the fee
         # themselves, finish it with the `edit` verb they already hold
         # (product decision: the original direct-admission feature).
-        is_old_style_direct = (
-            admission.trial_registration_id is None and not hasattr(admission, "intake")
+        is_old_style_direct = admission.trial_registration_id is None and not hasattr(
+            admission, "intake"
         )
         can_finalize = request.user.has_perm_for("admission", "approve") or (
             is_old_style_direct and request.user.has_perm_for("admission", "edit")
@@ -307,7 +307,9 @@ class StudentLookupView(APIView):
             self.permission_denied(request)
 
         q = request.query_params.get("q", "").strip()
-        if len(q) < 3:
+        # 2, matching the enrol form's StudentSearchField: short names
+        # ("PP") must be findable. Capped at 10 results below either way.
+        if len(q) < 2:
             return Response([])
 
         matches = Student.objects.select_related("person").filter(
@@ -363,9 +365,7 @@ class StudentProfileViewSet(ModuleScopedViewSet):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         person_fields = {
-            field: data.pop(field)
-            for field in ("blood_group", "student_email")
-            if field in data
+            field: data.pop(field) for field in ("blood_group", "student_email") if field in data
         }
         if "student_email" in person_fields:
             person_fields["email"] = person_fields.pop("student_email")

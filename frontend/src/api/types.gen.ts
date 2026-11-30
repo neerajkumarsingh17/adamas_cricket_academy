@@ -4793,9 +4793,10 @@ export interface components {
         /**
          * @description * `2` - 2 days a week
          *     * `3` - 3 days a week
+         *     * `5` - 5 days a week
          * @enum {integer}
          */
-        DaysPerWeekEnum: 2 | 3;
+        DaysPerWeekEnum: 2 | 3 | 5;
         Document: {
             /** Format: uuid */
             readonly id: string;

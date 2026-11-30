@@ -50,7 +50,7 @@ class BranchFactory(DjangoModelFactory):
         model = Branch
         django_get_or_create = ("code",)
 
-    code = factory.Sequence(lambda n: f"branch-{n}")
+    code = factory.Sequence(lambda n: f"B{n}")
     name = factory.Sequence(lambda n: f"Branch {n}")
     location_name = "Barasat"
     active_from = datetime.date(2026, 4, 1)

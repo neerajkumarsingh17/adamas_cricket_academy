@@ -65,3 +65,28 @@ def test_lookup_is_gated_on_batch_add(api_client, seeded_roles):
     api_client.force_authenticate(user)
 
     assert api_client.get("/api/v1/students/lookup/?q=anything").status_code == 403
+
+
+@pytest.mark.django_db
+def test_lookup_finds_a_two_letter_name(api_client, seeded_roles):
+    # Short names exist ("PP"); the enrol form searches from 2 characters.
+    user = _user_with_role("head_coach")
+    target = StudentFactory(person=PersonFactory(first_name="PP", last_name="Das"))
+    api_client.force_authenticate(user)
+
+    response = api_client.get("/api/v1/students/lookup/?q=PP")
+
+    assert response.status_code == 200
+    assert str(target.id) in [row["id"] for row in response.data]
+
+
+@pytest.mark.django_db
+def test_lookup_ignores_a_single_character(api_client, seeded_roles):
+    user = _user_with_role("head_coach")
+    StudentFactory(person=PersonFactory(first_name="A", last_name="B"))
+    api_client.force_authenticate(user)
+
+    response = api_client.get("/api/v1/students/lookup/?q=A")
+
+    assert response.status_code == 200
+    assert response.data == []

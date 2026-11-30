@@ -16,6 +16,8 @@ export function StudentSearchField({
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Student[]>([])
   const [isOpen, setIsOpen] = useState(false)
+  // A failed search (e.g. no permission) must not look like "no student".
+  const [searchError, setSearchError] = useState<string | null>(null)
 
   useEffect(() => {
     if (query.length < 2) {
@@ -27,10 +29,17 @@ export function StudentSearchField({
       void batchApi
         .lookupStudents(query)
         .then((students) => {
+          setSearchError(null)
           setResults(students)
           setIsOpen(true)
         })
-        .catch(() => setResults([]))
+        .catch((err: unknown) => {
+          setResults([])
+          setSearchError(
+            err instanceof Error && err.message ? err.message : 'Could not search students.',
+          )
+          setIsOpen(true)
+        })
     }, 300)
     return () => clearTimeout(timeout)
   }, [query])
@@ -64,7 +73,9 @@ export function StudentSearchField({
       />
       {isOpen && (
         <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-gray-200 bg-white shadow-lg">
-          {results.length === 0 ? (
+          {searchError ? (
+            <li className="px-3 py-2 text-sm text-red-600">{searchError}</li>
+          ) : results.length === 0 ? (
             <li className="px-3 py-2 text-sm text-gray-400">No matches.</li>
           ) : (
             results.map((student) => (

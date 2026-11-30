@@ -18,7 +18,7 @@ from apps.admissions.admission.models import Admission, AdmissionSource, Admissi
 from apps.admissions.admission.state import AdmissionStateMachine, DirectAdmissionStateMachine
 from apps.core.models import ApprovalRequest, ApprovalStatus
 from apps.core.services import approvals
-from apps.core.services.numbering import next_number
+from apps.core.services.numbering import next_number, next_student_code
 from apps.iam.services import get_or_create_user_for_person
 from apps.people.models import Guardian, Person, StudentGuardian
 from apps.people.services import (
@@ -33,6 +33,34 @@ from .state import APPROVAL_GATED_TARGETS, StudentStatusMachine
 
 
 @transaction.atomic
+def branch_for_admission(admission: Admission):
+    """The branch a new student's code is issued under: the branch chosen
+    on the direct-admission form; else (trial-based admissions, which have
+    no branch yet, and re-admissions) the person's latest branch from an
+    earlier admission; else the default branch.
+    """
+    from apps.core.models import Branch
+
+    intake = getattr(admission, "intake", None)
+    if intake is not None and intake.branch_id is not None:
+        return intake.branch
+    if admission.person_id is not None:
+        earlier = (
+            Admission.objects.filter(person_id=admission.person_id, intake__branch__isnull=False)
+            .select_related("intake__branch")
+            .order_by("-created_at")
+            .first()
+        )
+        if earlier is not None:
+            return earlier.intake.branch
+    branch = Branch.objects.filter(is_default=True).first()
+    if branch is None:
+        raise ValidationError(
+            {"detail": "No default branch is set up — mark one as default in Django admin."}
+        )
+    return branch
+
+
 def approve_admission(admission: Admission, *, user) -> Student:
     """POST /admissions/{id}/approve — docs/02-api-spec.md: "Creates
     Student, issues student_code." For an admission going through the
@@ -94,7 +122,9 @@ def approve_admission(admission: Admission, *, user) -> Student:
     assert admission.person is not None
 
     student = Student.objects.create(
-        student_code=next_number("ACA"),
+        student_code=next_student_code(
+            branch_for_admission(admission), residential=admission.residential
+        ),
         person=admission.person,
         admission=admission,
         admission_date=approved_at.date(),
@@ -279,7 +309,7 @@ def re_admit(*, person, programme, requested_by, residential: bool = False) -> S
     admission.save(update_fields=["approved_at"])
 
     student = Student.objects.create(
-        student_code=next_number("ACA"),
+        student_code=next_student_code(branch_for_admission(admission), residential=residential),
         person=person,
         admission=admission,
         admission_date=admission.approved_at.date(),

@@ -461,3 +461,30 @@ def test_bootstrap_lists_open_branches_default_first(api_client, seeded_roles):
 
     assert [b["name"] for b in response.data["branches"]] == ["AU", "Zeta"]
     assert response.data["branches"][0]["is_default"] is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("days", [2, 3, 5])
+def test_a_non_residential_seat_can_be_any_offered_days_per_week(api_client, seeded_roles, days):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/", _intake_payload(season, days_per_week=days)
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["intake"]["days_per_week"] == days
+
+
+@pytest.mark.django_db
+def test_days_per_week_outside_the_offered_options_is_refused(api_client, seeded_roles):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/", _intake_payload(season, days_per_week=4)
+    )
+
+    assert response.status_code == 400
+    assert "days_per_week" in response.data["field_errors"]

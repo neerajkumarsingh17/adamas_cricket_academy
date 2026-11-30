@@ -202,7 +202,7 @@ export type AdmissionIntakeInput = Partial<{
   branch: string
   season: string
   admission_category: 'residential' | 'non_residential'
-  days_per_week: 2 | 3 | null
+  days_per_week: 2 | 3 | 5 | null
   preferred_slot: 'morning' | 'evening' | ''
   full_name: string
   date_of_birth: string

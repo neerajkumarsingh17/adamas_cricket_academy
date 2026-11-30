@@ -215,6 +215,7 @@ class AdmissionCategory(models.TextChoices):
 class DaysPerWeek(models.IntegerChoices):
     TWO = 2, "2 days a week"
     THREE = 3, "3 days a week"
+    FIVE = 5, "5 days a week"
 
 
 class PreferredSlot(models.TextChoices):

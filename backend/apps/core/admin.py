@@ -53,7 +53,6 @@ class BranchAdmin(admin.ModelAdmin):
     ]
     list_filter = ["is_active", "is_default"]
     search_fields = ["code", "name", "location_name", "address"]
-    prepopulated_fields = {"code": ("name",)}
     fieldsets = [
         (None, {"fields": ["name", "code", "is_active", "is_default", "active_from"]}),
         ("Location", {"fields": ["location_name", "address", "contact_number"]}),

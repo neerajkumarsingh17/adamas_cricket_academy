@@ -8,6 +8,7 @@ may ever be hardcoded elsewhere in the codebase — code that needs "the
 enquiry sources" or "the document types" queries these tables.
 """
 
+from django.core.validators import RegexValidator
 from django.db import models
 
 from .base import AuditedModel
@@ -77,7 +78,16 @@ class Branch(AuditedModel):
     pre-selected in the wizard.
     """
 
-    code = models.SlugField(max_length=50, unique=True)
+    # Embedded in every student code (AU0001NR) — so short, letters and
+    # digits only; stored upper-case (save()).
+    code = models.CharField(
+        max_length=10,
+        unique=True,
+        validators=[
+            RegexValidator(r"^[A-Za-z0-9]+$", "Letters and digits only, e.g. AU."),
+        ],
+        help_text="Short code used in student IDs, e.g. AU → AU0001NR. Letters and digits only.",
+    )
     name = models.CharField(max_length=120)
     location_name = models.CharField(max_length=120, blank=True)
     address = models.TextField(blank=True)
@@ -100,8 +110,35 @@ class Branch(AuditedModel):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        self.code = self.code.upper()
+        super().save(*args, **kwargs)
+
     def __str__(self) -> str:
         return self.name
+
+
+class StudentCodeSequence(models.Model):
+    """The last student number issued per branch and type (residential /
+    non-residential) — student codes are {branch}{0001}{R|NR}, counted
+    separately for each pair. Advanced only by
+    core.services.numbering.next_student_code(), under a row lock, so two
+    approvals at once can never get the same number.
+    """
+
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
+    residential = models.BooleanField()
+    last_number = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["branch", "residential"], name="unique_student_code_sequence"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.branch.code} {'R' if self.residential else 'NR'}: {self.last_number}"
 
 
 class Season(AuditedModel):
