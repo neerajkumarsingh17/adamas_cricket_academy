@@ -5,7 +5,12 @@ from django.utils import timezone
 from factory.django import DjangoModelFactory
 
 from apps.admissions.student.tests.factories import StudentFactory
-from apps.core.tests.factories import AgeCategoryFactory, TrainingTypeFactory, VenueFactory
+from apps.core.tests.factories import (
+    AgeCategoryFactory,
+    BranchFactory,
+    TrainingTypeFactory,
+    VenueFactory,
+)
 from apps.people.tests.factories import StaffFactory
 
 from ..models import Batch, BatchEnrollment, Coach, TrainingSession
@@ -25,6 +30,7 @@ class BatchFactory(DjangoModelFactory):
         model = Batch
 
     name = factory.Sequence(lambda n: f"Batch {n}")
+    branch = factory.SubFactory(BranchFactory)
     age_category = factory.SubFactory(AgeCategoryFactory)
     coach = factory.SubFactory(CoachFactory)
     venue = factory.SubFactory(VenueFactory)

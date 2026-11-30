@@ -68,6 +68,14 @@ export function useAgeCategories() {
   })
 }
 
+export function useBranches() {
+  return useQuery({
+    queryKey: ['master', 'branches'],
+    queryFn: masterApi.branches,
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function useVenues() {
   return useQuery({
     queryKey: ['master', 'venues'],

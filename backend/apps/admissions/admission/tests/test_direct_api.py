@@ -8,6 +8,7 @@ from apps.admissions.document.tests.factories import DocumentFactory
 from apps.core.models import DocumentRequiredStage
 from apps.core.tests.factories import (
     AgeCategoryFactory,
+    BranchFactory,
     ConsentTypeFactory,
     DocumentTypeFactory,
     FeeHeadFactory,
@@ -31,7 +32,9 @@ def api_client():
 
 
 def _intake_payload(season, **overrides):
+    branch = overrides.pop("branch", None) or BranchFactory()
     payload = {
+        "branch": str(branch.id),
         "season": str(season.id),
         "admission_category": "non_residential",
         "days_per_week": 3,
@@ -43,6 +46,7 @@ def _intake_payload(season, **overrides):
         "city": "Kolkata",
         "state": "West Bengal",
         "pin_code": "700001",
+        "student_mobile": "+919800000004",
         "guardian_name": "Guardian Name",
         "guardian_relationship": "father",
         "guardian_mobile": "+919800000001",
@@ -361,3 +365,99 @@ def test_print_returns_a_pdf(api_client, seeded_roles):
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
     assert response.content.startswith(b"%PDF")
+
+
+# --- Branch + student mobile --- #
+
+
+def _desk_client(api_client):
+    api_client.force_authenticate(_user_with_role("administration"))
+    return api_client
+
+
+@pytest.mark.django_db
+def test_create_direct_admission_records_the_branch(api_client, seeded_roles):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+    branch = BranchFactory(code="AU", name="AU")
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/", _intake_payload(season, branch=branch)
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["intake"]["branch"] == str(branch.id)
+    assert response.data["intake"]["branch_name"] == "AU"
+
+
+@pytest.mark.django_db
+def test_create_direct_admission_requires_a_branch(api_client, seeded_roles):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+    payload = _intake_payload(season)
+    del payload["branch"]
+
+    response = _desk_client(api_client).post("/api/v1/admissions/direct/", payload)
+
+    assert response.status_code == 400
+    assert "branch" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "branch_kwargs",
+    [{"is_active": False}, {"active_from": datetime.date.today() + datetime.timedelta(days=1)}],
+    ids=["inactive", "not-open-yet"],
+)
+def test_a_branch_not_open_for_admissions_is_refused(api_client, seeded_roles, branch_kwargs):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/",
+        _intake_payload(season, branch=BranchFactory(**branch_kwargs)),
+    )
+
+    assert response.status_code == 400
+    assert "branch" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+def test_create_direct_admission_requires_the_student_mobile(api_client, seeded_roles):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/", _intake_payload(season, student_mobile="")
+    )
+
+    assert response.status_code == 400
+    assert "student_mobile" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+def test_student_and_guardian_may_share_a_mobile(api_client, seeded_roles):
+    season = SeasonFactory(age_cutoff_date=datetime.date(2026, 4, 1))
+    AgeCategoryFactory(code="under14", name="Under-14", min_age=12, max_age=13)
+
+    response = _desk_client(api_client).post(
+        "/api/v1/admissions/direct/",
+        _intake_payload(season, student_mobile="+919800000001", guardian_mobile="+919800000001"),
+    )
+
+    assert response.status_code == 201, response.data
+
+
+@pytest.mark.django_db
+def test_bootstrap_lists_open_branches_default_first(api_client, seeded_roles):
+    BranchFactory(code="b-zeta", name="Zeta")
+    BranchFactory(code="AU", name="AU", is_default=True)
+    BranchFactory(code="closed", name="Closed", is_active=False)
+    BranchFactory(
+        code="future", name="Future", active_from=datetime.date.today() + datetime.timedelta(days=7)
+    )
+
+    response = _desk_client(api_client).get("/api/v1/admissions/direct/bootstrap/")
+
+    assert [b["name"] for b in response.data["branches"]] == ["AU", "Zeta"]
+    assert response.data["branches"][0]["is_default"] is True

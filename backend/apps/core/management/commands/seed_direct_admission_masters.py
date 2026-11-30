@@ -10,10 +10,23 @@ adds `required_stage`, which is new and additive. Only genuinely new
 documents (passport photograph, previous cricket records) get new codes.
 """
 
+import datetime
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.core.models import ConsentType, DocumentType, FeeHead, PaymentType
+from apps.core.models import Branch, ConsentType, DocumentType, FeeHead, PaymentType
+
+# The academy's first branch. Created once and then owned by Django admin:
+# a re-run never overwrites edits made there.
+DEFAULT_BRANCH = {
+    "code": "AU",
+    "name": "AU",
+    "location_name": "Adamas Knowledge City, Barasat",
+    "address": "Adamas Knowledge City, Barasat, West Bengal",
+    "contact_number": "8777611088",
+    "active_from": datetime.date(2026, 4, 1),  # start of the 2026-27 season
+}
 
 FEE_HEADS = [
     # (code, label, is_mandatory, display_order). The "registration" code
@@ -114,11 +127,17 @@ NEW_DOCUMENT_TYPES = [
 
 
 class Command(BaseCommand):
-    help = "Seed master data the direct-admission feature reads (fee heads, consent, docs)."
+    help = (
+        "Seed master data the direct-admission feature reads "
+        "(default branch, fee heads, consent, docs)."
+    )
 
     @transaction.atomic
     def handle(self, *args, **options):
         counts = {
+            "branches created": 0,
+            "admissions assigned to the default branch": 0,
+            "batches assigned to the default branch": 0,
             "fee heads": 0,
             "fee heads retired": 0,
             "payment types": 0,
@@ -126,6 +145,8 @@ class Command(BaseCommand):
             "document types updated": 0,
             "document types added": 0,
         }
+
+        self._seed_default_branch(counts)
 
         for code, label, is_mandatory, display_order in FEE_HEADS:
             FeeHead.objects.update_or_create(
@@ -199,3 +220,31 @@ class Command(BaseCommand):
 
         for label, count in counts.items():
             self.stdout.write(self.style.SUCCESS(f"{label}: {count}"))
+
+    def _seed_default_branch(self, counts):
+        from apps.admissions.admission.models import AdmissionIntake
+
+        branch, created = Branch.objects.get_or_create(
+            code=DEFAULT_BRANCH["code"],
+            defaults={
+                **DEFAULT_BRANCH,
+                "is_default": not Branch.objects.filter(is_default=True).exists(),
+            },
+        )
+        counts["branches created"] += int(created)
+
+        # Direct admissions and batches made before branches existed belong
+        # to the default branch. .save() per row (not .update()) so AuditedModel
+        # records the change.
+        default = Branch.objects.filter(is_default=True).first() or branch
+        for intake in AdmissionIntake.objects.filter(branch__isnull=True):
+            intake.branch = default
+            intake.save(update_fields=["branch", "updated_at"])
+            counts["admissions assigned to the default branch"] += 1
+
+        from apps.academics.batch.models import Batch
+
+        for batch in Batch.objects.filter(branch__isnull=True):
+            batch.branch = default
+            batch.save(update_fields=["branch", "updated_at"])
+            counts["batches assigned to the default branch"] += 1

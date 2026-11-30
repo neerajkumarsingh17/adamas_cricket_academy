@@ -32,6 +32,12 @@ class Coach(AuditedModel):
 
 class Batch(AuditedModel):
     name = models.CharField(max_length=100)
+    # The branch this batch trains at. Nullable only for batches created
+    # before branches existed (seed_direct_admission_masters assigns those
+    # to the default branch); BatchWriteSerializer requires it.
+    branch = models.ForeignKey(
+        "core.Branch", on_delete=models.PROTECT, null=True, blank=True, related_name="batches"
+    )
     age_category = models.ForeignKey(AgeCategory, on_delete=models.PROTECT, related_name="batches")
     coach = models.ForeignKey(Coach, on_delete=models.PROTECT, related_name="batches")
     venue = models.ForeignKey(Venue, on_delete=models.PROTECT, related_name="batches")

@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.admissions.student.tests.factories import StudentFactory
-from apps.core.tests.factories import AgeCategoryFactory, VenueFactory
+from apps.core.tests.factories import AgeCategoryFactory, BranchFactory, VenueFactory
 from apps.iam.models import Role, UserRole
 from apps.iam.tests.factories import UserFactory
 
@@ -77,6 +77,7 @@ def test_enrollments_filter_by_batch_and_active(api_client, seeded_roles):
 def _create_payload(**overrides):
     payload = {
         "name": "U-14 Evening",
+        "branch": str(BranchFactory().id),
         "age_category": str(AgeCategoryFactory().id),
         "coach": str(CoachFactory().id),
         "venue": str(VenueFactory().id),
@@ -263,3 +264,75 @@ def test_session_list_orders_soonest_session_first(api_client, seeded_roles):
         str(middle.id),
         str(latest.id),
     ]
+
+
+# --- Branch --- #
+
+
+@pytest.mark.django_db
+def test_a_new_batch_records_its_branch(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    branch = BranchFactory(code="AU", name="AU")
+
+    response = api_client.post(
+        "/api/v1/batches/", _create_payload(branch=str(branch.id)), format="json"
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["branch"] == str(branch.id)
+    assert response.data["branch_name"] == "AU"
+
+
+@pytest.mark.django_db
+def test_a_new_batch_requires_a_branch(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    payload = _create_payload()
+    del payload["branch"]
+
+    response = api_client.post("/api/v1/batches/", payload, format="json")
+
+    assert response.status_code == 400
+    assert "branch" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+def test_a_batch_cannot_be_put_at_an_inactive_branch(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    response = api_client.post(
+        "/api/v1/batches/",
+        _create_payload(branch=str(BranchFactory(is_active=False).id)),
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "branch" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+def test_editing_a_batch_can_change_but_not_clear_its_branch(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    batch = BatchFactory()
+    other = BranchFactory(name="Salt Lake")
+
+    moved = api_client.patch(
+        f"/api/v1/batches/{batch.id}/", {"branch": str(other.id)}, format="json"
+    )
+    cleared = api_client.patch(f"/api/v1/batches/{batch.id}/", {"branch": None}, format="json")
+
+    assert moved.status_code == 200, moved.data
+    assert moved.data["branch_name"] == "Salt Lake"
+    assert cleared.status_code == 400
+
+
+@pytest.mark.django_db
+def test_master_branches_lists_active_branches_default_first(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    BranchFactory(code="zeta", name="Zeta")
+    BranchFactory(code="AU", name="AU", is_default=True)
+    BranchFactory(code="closed", name="Closed", is_active=False)
+
+    response = api_client.get("/api/v1/master/branches/")
+
+    assert response.status_code == 200
+    assert [b["name"] for b in response.data] == ["AU", "Zeta"]

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { ApiError } from '../../../api/client'
@@ -7,7 +7,14 @@ import { Button } from '../../../components/Button'
 import { Field, inputClass } from '../../../components/Field'
 import { Modal } from '../../../components/Modal'
 import type { Batch } from '../api/batch'
-import { useAgeCategories, useCoaches, useCreateBatch, useUpdateBatch, useVenues } from '../hooks/useBatches'
+import {
+  useAgeCategories,
+  useBranches,
+  useCoaches,
+  useCreateBatch,
+  useUpdateBatch,
+  useVenues,
+} from '../hooks/useBatches'
 
 const WEEKDAYS: { value: string; label: string }[] = [
   { value: '1', label: 'Mon' },
@@ -21,6 +28,7 @@ const WEEKDAYS: { value: string; label: string }[] = [
 
 const schema = z.object({
   name: z.string().min(1, 'Required'),
+  branch: z.string().min(1, 'Required'),
   age_category: z.string().min(1, 'Required'),
   coach: z.string().min(1, 'Required'),
   venue: z.string().min(1, 'Required'),
@@ -52,6 +60,7 @@ const FORM_FIELD_NAMES = new Set(Object.keys(schema.shape))
 export function BatchFormModal({ batch, onClose }: { batch: Batch | null; onClose: () => void }) {
   const { data: ageCategories } = useAgeCategories()
   const { data: venues } = useVenues()
+  const { data: branches } = useBranches()
   const { data: coaches } = useCoaches()
   const createBatch = useCreateBatch()
   const updateBatch = useUpdateBatch(batch?.id ?? '')
@@ -64,12 +73,15 @@ export function BatchFormModal({ batch, onClose }: { batch: Batch | null; onClos
     register,
     handleSubmit,
     setError,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: batch
       ? {
           name: batch.name,
+          branch: batch.branch ?? '',
           age_category: batch.age_category,
           coach: batch.coach.id,
           venue: batch.venue,
@@ -83,6 +95,13 @@ export function BatchFormModal({ batch, onClose }: { batch: Batch | null; onClos
   })
 
   const mutation = batch ? updateBatch : createBatch
+
+  // A new batch starts at the default branch once the list has loaded,
+  // unless one was already picked.
+  const defaultBranchId = branches?.find((b) => b.is_default)?.id
+  useEffect(() => {
+    if (!batch && defaultBranchId && !getValues('branch')) setValue('branch', defaultBranchId)
+  }, [batch, defaultBranchId, getValues, setValue])
 
   function toggleWeekday(value: string) {
     setWeekdaysTouched(true)
@@ -101,6 +120,7 @@ export function BatchFormModal({ batch, onClose }: { batch: Batch | null; onClos
     }
     const body = {
       name: values.name,
+      branch: values.branch,
       age_category: values.age_category,
       coach: values.coach,
       venue: values.venue,
@@ -133,6 +153,17 @@ export function BatchFormModal({ batch, onClose }: { batch: Batch | null; onClos
   return (
     <Modal title={batch ? 'Edit batch' : 'Create batch'} onClose={onClose} size="lg">
       <form className="space-y-4 p-5" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
+        <Field label="Branch" error={errors.branch?.message}>
+          <select className={inputClass} {...register('branch')}>
+            <option value="">Select…</option>
+            {branches?.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+                {b.location_name ? ` — ${b.location_name}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Name" error={errors.name?.message}>
           <input className={inputClass} {...register('name')} />
         </Field>

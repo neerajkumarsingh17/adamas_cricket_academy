@@ -26,6 +26,7 @@ class BatchSerializer(serializers.ModelSerializer):
     coach = CoachSerializer(read_only=True)
     age_category_name = serializers.CharField(source="age_category.name", read_only=True)
     venue_name = serializers.CharField(source="venue.name", read_only=True)
+    branch_name = serializers.CharField(source="branch.name", read_only=True, default=None)
     # GET /batches/ — "list with seats used vs capacity". Annotated on the
     # queryset (BatchViewSet.get_queryset), not recomputed per row here —
     # see that annotation's own comment for why.
@@ -37,6 +38,8 @@ class BatchSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "branch",
+            "branch_name",
             "age_category",
             "age_category_name",
             "coach",
@@ -68,6 +71,7 @@ class BatchWriteSerializer(serializers.ModelSerializer):
         model = Batch
         fields = [
             "name",
+            "branch",
             "age_category",
             "coach",
             "venue",
@@ -79,6 +83,19 @@ class BatchWriteSerializer(serializers.ModelSerializer):
             "residential_monthly_fee",
             "is_active",
         ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        # Required for every new batch (and can't be cleared on edit); the
+        # model column is nullable only for batches that predate branches.
+        fields["branch"].required = self.instance is None
+        fields["branch"].allow_null = False
+        return fields
+
+    def validate_branch(self, branch):
+        if not branch.is_active:
+            raise serializers.ValidationError("This branch is not active.")
+        return branch
 
     def validate_weekdays(self, value: str) -> str:
         # Matches services.generate_sessions()'s own parsing contract

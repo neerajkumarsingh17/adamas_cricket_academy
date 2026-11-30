@@ -5,6 +5,7 @@ from .models import (
     ApprovalRequest,
     ApprovalRule,
     AssessmentCriterion,
+    Branch,
     Building,
     ConsentType,
     DocumentType,
@@ -37,6 +38,27 @@ class VenueAdmin(admin.ModelAdmin):
     list_display = ["name", "code", "address", "is_active"]
     list_filter = ["is_active"]
     search_fields = ["code", "name", "address"]
+
+
+@admin.register(Branch)
+class BranchAdmin(admin.ModelAdmin):
+    list_display = [
+        "name",
+        "code",
+        "location_name",
+        "contact_number",
+        "active_from",
+        "is_active",
+        "is_default",
+    ]
+    list_filter = ["is_active", "is_default"]
+    search_fields = ["code", "name", "location_name", "address"]
+    prepopulated_fields = {"code": ("name",)}
+    fieldsets = [
+        (None, {"fields": ["name", "code", "is_active", "is_default", "active_from"]}),
+        ("Location", {"fields": ["location_name", "address", "contact_number"]}),
+        ("About", {"fields": ["description"]}),
+    ]
 
 
 @admin.register(Building)

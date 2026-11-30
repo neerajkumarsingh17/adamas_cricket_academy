@@ -63,13 +63,20 @@ export function DirectAdmission() {
   const verifyPayment = useVerifyDirectPayment(admissionId ?? '')
   const submitDocuments = useSubmitDocuments(admissionId ?? '')
 
-  // Default season, once bootstrap loads, if the desk hasn't picked one.
+  // Default season and branch, once bootstrap loads, if the desk hasn't
+  // picked them.
   const bootstrapSeasonId = bootstrap.data?.season?.id
   useEffect(() => {
     if (bootstrapSeasonId) {
       setIntake((prev) => (prev.season ? prev : { ...prev, season: bootstrapSeasonId }))
     }
   }, [bootstrapSeasonId])
+  const defaultBranchId = bootstrap.data?.branches.find((b) => b.is_default)?.id
+  useEffect(() => {
+    if (defaultBranchId) {
+      setIntake((prev) => (prev.branch ? prev : { ...prev, branch: defaultBranchId }))
+    }
+  }, [defaultBranchId])
 
   function onField(field: keyof AdmissionIntakeInput, value: unknown) {
     setIntake((prev) => ({ ...prev, [field]: value }))

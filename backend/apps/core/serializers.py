@@ -4,6 +4,7 @@ from .models import (
     AgeCategory,
     ApprovalRequest,
     AssessmentCriterion,
+    Branch,
     Building,
     ConsentType,
     DocumentType,
@@ -94,6 +95,23 @@ class AgeCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = AgeCategory
         fields = ["id", "code", "name", "min_age", "max_age", "as_on_date_rule", "is_active"]
+
+
+class BranchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Branch
+        fields = [
+            "id",
+            "code",
+            "name",
+            "location_name",
+            "address",
+            "contact_number",
+            "description",
+            "active_from",
+            "is_active",
+            "is_default",
+        ]
 
 
 class VenueSerializer(serializers.ModelSerializer):

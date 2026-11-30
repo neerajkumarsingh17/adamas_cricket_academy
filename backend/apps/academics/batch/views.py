@@ -66,7 +66,7 @@ class BatchViewSet(ModuleScopedViewSet):
     }
     serializer_class = BatchSerializer
     queryset = (
-        Batch.objects.select_related("age_category", "coach__staff__person", "venue")
+        Batch.objects.select_related("branch", "age_category", "coach__staff__person", "venue")
         .annotate(enrolled_count=Count("enrollments", filter=Q(enrollments__is_active=True)))
         .all()
     )

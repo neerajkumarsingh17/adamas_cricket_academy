@@ -164,7 +164,24 @@ export type DocumentType = components['schemas']['DocumentType']
 export type OnlinePayment = components['schemas']['OnlinePayment']
 export type StartCheckoutResponse = components['schemas']['StartCheckoutResponse']
 
+// Hand-typed for the same reason as FeeHead above — matches
+// apps.core.serializers.BranchSerializer field-for-field.
+export interface Branch {
+  id: string
+  code: string
+  name: string
+  location_name: string
+  address: string
+  contact_number: string
+  description: string
+  active_from: string
+  is_active: boolean
+  is_default: boolean
+}
+
 export interface DirectAdmissionBootstrap {
+  /** Branches open for admissions today; the default one comes first. */
+  branches: Branch[]
   /** Null when no online payment gateway is set up — cash only. */
   online_payment: { gateway: string; label: string } | null
   season: Season | null
@@ -182,6 +199,7 @@ export interface DirectAdmissionBootstrap {
 // create call and every autosave PATCH share this one shape, and a PATCH
 // only ever sends the fields that changed.
 export type AdmissionIntakeInput = Partial<{
+  branch: string
   season: string
   admission_category: 'residential' | 'non_residential'
   days_per_week: 2 | 3 | null

@@ -58,7 +58,12 @@ class AdmissionViewSet(ModuleScopedViewSet):
 
     module = "admission"
     queryset = Admission.objects.select_related(
-        "person", "programme", "trial_registration", "intake__age_category", "payment"
+        "person",
+        "programme",
+        "trial_registration",
+        "intake__age_category",
+        "intake__branch",
+        "payment",
     ).all()
     filterset_class = AdmissionFilter
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
@@ -108,7 +113,7 @@ class AdmissionViewSet(ModuleScopedViewSet):
         )
 
     def get_serializer_context(self):
-        context = super().get_serializer_context()
+        context = dict(super().get_serializer_context())
         # next_actions runs the state machine's guards — several queries
         # per admission. Only the single-admission screens use it, so list
         # rows skip it (AdmissionSerializer.get_next_actions).
@@ -327,8 +332,11 @@ class AdmissionViewSet(ModuleScopedViewSet):
         from a hardcoded list — change a fee head in the database and the
         form changes.
         """
+        import datetime
+
         from apps.core.models import (
             AgeCategory,
+            Branch,
             ConsentType,
             DocumentRequiredStage,
             DocumentType,
@@ -337,6 +345,7 @@ class AdmissionViewSet(ModuleScopedViewSet):
         )
         from apps.core.serializers import (
             AgeCategorySerializer,
+            BranchSerializer,
             ConsentTypeSerializer,
             DocumentTypeSerializer,
             FeeHeadSerializer,
@@ -367,6 +376,13 @@ class AdmissionViewSet(ModuleScopedViewSet):
                 # Null when no online gateway is set up — the fee step then
                 # offers cash collection only.
                 "online_payment": _online_payment_setup(),
+                # Open for admissions today; the default one is pre-selected.
+                "branches": BranchSerializer(
+                    Branch.objects.filter(
+                        is_active=True, active_from__lte=datetime.date.today()
+                    ).order_by("-is_default", "name"),
+                    many=True,
+                ).data,
             }
         )
 

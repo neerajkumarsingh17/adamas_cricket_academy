@@ -11,6 +11,7 @@ export type BatchWriteBody = components['schemas']['BatchWrite']
 export type Coach = components['schemas']['Coach']
 export type AgeCategory = components['schemas']['AgeCategory']
 export type Venue = components['schemas']['Venue']
+export type Branch = components['schemas']['Branch']
 export type TrainingType = components['schemas']['TrainingType']
 export type TrainingSessionUpdateBody = components['schemas']['TrainingSessionUpdate']
 
@@ -75,6 +76,9 @@ export const masterApi = {
   ageCategories: () => request<ListResponse<AgeCategory>>('/master/age-categories/'),
 
   venues: () => request<ListResponse<Venue>>('/master/venues/'),
+
+  // Active branches, default first — unpaginated (a handful of rows).
+  branches: () => request<Branch[]>('/master/branches/'),
 
   coaches: () => request<ListResponse<Coach>>('/coaches/'),
 

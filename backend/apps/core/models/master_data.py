@@ -69,6 +69,41 @@ class Building(AuditedModel):
         return self.name
 
 
+class Branch(AuditedModel):
+    """An academy branch (centre) — every direct admission is made at one
+    (AdmissionIntake.branch). Master data: added and edited from Django
+    admin only. A branch shows up for new admissions once it is active and
+    its `active_from` date has arrived; the `is_default` one is
+    pre-selected in the wizard.
+    """
+
+    code = models.SlugField(max_length=50, unique=True)
+    name = models.CharField(max_length=120)
+    location_name = models.CharField(max_length=120, blank=True)
+    address = models.TextField(blank=True)
+    contact_number = models.CharField(max_length=16, blank=True)
+    description = models.TextField(blank=True)
+    active_from = models.DateField(help_text="First date admissions can be made at this branch.")
+    is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(
+        default=False, help_text="Pre-selected for new admissions. Only one branch can be default."
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "branches"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_default"],
+                condition=models.Q(is_default=True),
+                name="single_default_branch",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Season(AuditedModel):
     code = models.SlugField(max_length=50, unique=True)
     name = models.CharField(max_length=100)

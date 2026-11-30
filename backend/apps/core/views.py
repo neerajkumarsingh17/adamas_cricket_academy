@@ -17,6 +17,7 @@ from .models import (
     AgeCategory,
     ApprovalRequest,
     AssessmentCriterion,
+    Branch,
     Building,
     DocumentType,
     EnquirySource,
@@ -31,6 +32,7 @@ from .serializers import (
     ApprovalDecisionSerializer,
     ApprovalRequestSerializer,
     AssessmentCriterionSerializer,
+    BranchSerializer,
     BuildingSerializer,
     DashboardSerializer,
     DocumentTypeSerializer,
@@ -148,6 +150,19 @@ class VenueViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Venue.objects.all()
     serializer_class = VenueSerializer
     permission_classes = [IsAuthenticated]
+
+
+class BranchViewSet(viewsets.ReadOnlyModelViewSet):
+    """GET /master/branches/ — the branch picker on the batch form.
+    Read-only and ungated beyond IsAuthenticated, like the other master
+    lists here: branches are added and edited from Django admin only.
+    Active branches only, the default one first.
+    """
+
+    queryset = Branch.objects.filter(is_active=True).order_by("-is_default", "name")
+    serializer_class = BranchSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None  # a handful of rows; a dropdown needs all of them
 
 
 class BuildingViewSet(viewsets.ReadOnlyModelViewSet):

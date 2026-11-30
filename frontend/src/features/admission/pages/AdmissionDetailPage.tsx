@@ -374,6 +374,10 @@ function DirectAdmissionSummary({ admission }: { admission: Admission }) {
           </dd>
         </div>
         <div>
+          <dt className="text-gray-500">Branch</dt>
+          <dd className="text-gray-900">{intake?.branch_name ?? '—'}</dd>
+        </div>
+        <div>
           <dt className="text-gray-500">Age group</dt>
           <dd className="text-gray-900">{intake?.age_category_name ?? '—'}</dd>
         </div>
@@ -434,6 +438,7 @@ function EditIntakeModal({ admission, onClose }: { admission: Admission; onClose
   const bootstrap = useDirectAdmissionBootstrap()
   const patch = usePatchDirectAdmission(admission.id)
   const [values, setValues] = useState<AdmissionIntakeInput>({
+    branch: intake?.branch ?? undefined,
     season: intake?.season,
     admission_category: intake?.admission_category,
     days_per_week: intake?.days_per_week ?? null,

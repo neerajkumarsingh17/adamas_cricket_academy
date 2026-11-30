@@ -2061,6 +2061,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/master/branches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET /master/branches/ — the branch picker on the batch form.
+         *     Read-only and ungated beyond IsAuthenticated, like the other master
+         *     lists here: branches are added and edited from Django admin only.
+         *     Active branches only, the default one first.
+         */
+        get: operations["v1_master_branches_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/master/branches/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET /master/branches/ — the branch picker on the batch form.
+         *     Read-only and ungated beyond IsAuthenticated, like the other master
+         *     lists here: branches are added and edited from Django admin only.
+         *     Active branches only, the default one first.
+         */
+        get: operations["v1_master_branches_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/master/buildings/": {
         parameters: {
             query?: never;
@@ -4309,6 +4353,10 @@ export interface components {
             readonly intake: components["schemas"]["AdmissionIntake"] | null;
             readonly direct_payment: components["schemas"]["AdmissionPayment"] | null;
             readonly online_payment: components["schemas"]["OnlinePayment"] | null;
+            /**
+             * @description Empty on list rows — see AdmissionViewSet.get_serializer_context;
+             *     GET /admissions/{id}/ carries the real list.
+             */
             readonly next_actions: string[];
             /** Format: date-time */
             readonly created_at: string;
@@ -4340,6 +4388,9 @@ export interface components {
         AdmissionIntake: {
             /** Format: uuid */
             readonly id: string;
+            /** Format: uuid */
+            readonly branch: string | null;
+            readonly branch_name: string;
             /** Format: uuid */
             readonly season: string;
             readonly season_name: string;
@@ -4532,6 +4583,9 @@ export interface components {
             readonly id: string;
             readonly name: string;
             /** Format: uuid */
+            readonly branch: string | null;
+            readonly branch_name: string;
+            /** Format: uuid */
             readonly age_category: string;
             readonly age_category_name: string;
             readonly coach: components["schemas"]["Coach"];
@@ -4576,6 +4630,8 @@ export interface components {
          */
         BatchWrite: {
             name: string;
+            /** Format: uuid */
+            branch: string;
             /** Format: uuid */
             age_category: string;
             /** Format: uuid */
@@ -4627,6 +4683,24 @@ export interface components {
          * @enum {string}
          */
         BowlingStyleEnum: "right_arm_fast" | "right_arm_medium" | "right_arm_offbreak" | "right_arm_legbreak" | "left_arm_fast" | "left_arm_medium" | "left_arm_orthodox" | "left_arm_chinaman" | "none";
+        Branch: {
+            /** Format: uuid */
+            readonly id: string;
+            code: string;
+            name: string;
+            location_name?: string;
+            address?: string;
+            contact_number?: string;
+            description?: string;
+            /**
+             * Format: date
+             * @description First date admissions can be made at this branch.
+             */
+            active_from: string;
+            is_active?: boolean;
+            /** @description Pre-selected for new admissions. Only one branch can be default. */
+            is_default?: boolean;
+        };
         Building: {
             /** Format: uuid */
             readonly id: string;
@@ -5599,6 +5673,8 @@ export interface components {
          */
         PatchedBatchWrite: {
             name?: string;
+            /** Format: uuid */
+            branch?: string;
             /** Format: uuid */
             age_category?: string;
             /** Format: uuid */
@@ -8915,6 +8991,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssessmentCriterion"];
+                };
+            };
+        };
+    };
+    v1_master_branches_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"][];
+                };
+            };
+        };
+    };
+    v1_master_branches_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this branch. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
                 };
             };
         };

@@ -70,6 +70,7 @@ export function BatchListPage() {
                         )}
                       </p>
                       <p className="text-xs text-gray-500">
+                        {batch.branch_name ? `${batch.branch_name} · ` : ''}
                         {batch.age_category_name} · {batch.coach.person_name} · {batch.venue_name}
                       </p>
                       <p className="text-xs text-gray-500">

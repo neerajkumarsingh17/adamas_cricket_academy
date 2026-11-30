@@ -9,6 +9,7 @@ from apps.core.models import (
     ApprovalRule,
     AssessmentCriterion,
     AssessmentCriterionGroup,
+    Branch,
     Building,
     ConsentType,
     DocumentApplicability,
@@ -42,6 +43,18 @@ class AgeCategoryFactory(DjangoModelFactory):
     min_age = 8
     max_age = 19
     as_on_date_rule = "09-01"
+
+
+class BranchFactory(DjangoModelFactory):
+    class Meta:
+        model = Branch
+        django_get_or_create = ("code",)
+
+    code = factory.Sequence(lambda n: f"branch-{n}")
+    name = factory.Sequence(lambda n: f"Branch {n}")
+    location_name = "Barasat"
+    active_from = datetime.date(2026, 4, 1)
+    is_active = True
 
 
 class SeasonFactory(DjangoModelFactory):

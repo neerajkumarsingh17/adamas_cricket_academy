@@ -59,11 +59,6 @@ export function StepStudentSeat({
     !!intake.emergency_contact &&
     !!intake.guardian_mobile &&
     intake.emergency_contact === intake.guardian_mobile
-  const studentMatchesGuardian =
-    !!intake.student_mobile &&
-    !!intake.guardian_mobile &&
-    intake.student_mobile === intake.guardian_mobile
-
   const studentMobileInvalid = !isValidMobileLike(intake.student_mobile ?? '')
   const guardianMobileInvalid = !isValidMobileLike(intake.guardian_mobile ?? '')
   const emergencyContactInvalid = !isValidMobileLike(intake.emergency_contact ?? '')
@@ -74,6 +69,22 @@ export function StepStudentSeat({
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold text-[var(--ink)]">Seat</legend>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Branch" htmlFor="branch" error={err('branch')}>
+            <select
+              id="branch"
+              className={inputClass}
+              value={intake.branch ?? ''}
+              onChange={(e) => onField('branch', e.target.value)}
+            >
+              <option value="">Select a branch</option>
+              {bootstrap?.branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                  {branch.location_name ? ` — ${branch.location_name}` : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Season" htmlFor="season" error={err('season')}>
             <select
               id="season"
@@ -220,7 +231,7 @@ export function StepStudentSeat({
             />
           </Field>
         </div>
-        <Field label="Student mobile (optional)" htmlFor="student_mobile" error={err('student_mobile')}>
+        <Field label="Student mobile" htmlFor="student_mobile" error={err('student_mobile')}>
           <input
             id="student_mobile"
             type="tel"
@@ -228,14 +239,11 @@ export function StepStudentSeat({
             value={intake.student_mobile ?? ''}
             onChange={(e) => onField('student_mobile', e.target.value)}
           />
-          <span className="mt-1 block text-xs text-[var(--ink-3)]">Leave blank for a minor</span>
+          <span className="mt-1 block text-xs text-[var(--ink-3)]">
+            Can be the same as the guardian's mobile.
+          </span>
           {studentMobileInvalid && (
             <span className="mt-1 block text-xs text-red-600">Not a valid mobile number.</span>
-          )}
-          {studentMatchesGuardian && (
-            <span className="mt-1 block text-xs text-red-600">
-              Must be different from the guardian's mobile.
-            </span>
           )}
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

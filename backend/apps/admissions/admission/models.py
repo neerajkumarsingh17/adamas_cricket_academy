@@ -233,6 +233,12 @@ class AdmissionIntake(AuditedModel):
     admission = models.OneToOneField(Admission, on_delete=models.CASCADE, related_name="intake")
 
     # Seat
+    # Nullable only for rows created before branches existed (the
+    # seed_direct_admission_masters command assigns those to the default
+    # branch) — required by clean() below for every new/edited intake.
+    branch = models.ForeignKey(
+        "core.Branch", on_delete=models.PROTECT, null=True, blank=True, related_name="intakes"
+    )
     season = models.ForeignKey(Season, on_delete=models.PROTECT, related_name="+")
     admission_category = models.CharField(max_length=16, choices=AdmissionCategory.choices)
     days_per_week = models.SmallIntegerField(choices=DaysPerWeek.choices, null=True, blank=True)
@@ -252,6 +258,9 @@ class AdmissionIntake(AuditedModel):
     city = models.CharField(max_length=80)
     state = models.CharField(max_length=80)
     pin_code = models.CharField(max_length=6, validators=[_PIN_CODE_VALIDATOR])
+    # blank=True only for rows created before it became mandatory — clean()
+    # requires it. May be the same number as the guardian's (a child
+    # without a phone of their own).
     student_mobile = models.CharField(max_length=16, blank=True)
     guardian_name = models.CharField(max_length=120)
     guardian_relationship = models.CharField(max_length=20, choices=Relationship.choices)
@@ -307,8 +316,10 @@ class AdmissionIntake(AuditedModel):
 
         if self.guardian_mobile and self.emergency_contact == self.guardian_mobile:
             errors["emergency_contact"] = "Must be someone other than the guardian above."
-        if self.student_mobile and self.student_mobile == self.guardian_mobile:
-            errors["student_mobile"] = "Must be different from the guardian's mobile."
+        if not self.student_mobile:
+            errors["student_mobile"] = "Required."
+        if self.branch is None:
+            errors["branch"] = "Select the branch this admission is for."
 
         if not self.guardian_date_of_birth:
             errors["guardian_date_of_birth"] = "Required."

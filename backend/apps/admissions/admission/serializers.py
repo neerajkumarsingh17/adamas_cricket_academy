@@ -20,10 +20,14 @@ class AdmissionIntakeSerializer(serializers.ModelSerializer):
     age_category_name = serializers.CharField(source="age_category.name", read_only=True)
     season_name = serializers.CharField(source="season.name", read_only=True)
 
+    branch_name = serializers.CharField(source="branch.name", read_only=True, default=None)
+
     class Meta:
         model = AdmissionIntake
         fields = [
             "id",
+            "branch",
+            "branch_name",
             "season",
             "season_name",
             "admission_category",
@@ -66,6 +70,7 @@ class AdmissionIntakeWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = AdmissionIntake
         fields = [
+            "branch",
             "season",
             "admission_category",
             "days_per_week",
@@ -88,6 +93,17 @@ class AdmissionIntakeWriteSerializer(serializers.ModelSerializer):
             "local_guardian_name",
             "local_guardian_mobile",
         ]
+
+    def validate_branch(self, branch):
+        """Only a branch that is open for admissions can be chosen — the
+        same rule the bootstrap's branch list is filtered by."""
+        import datetime
+
+        if branch is not None and (
+            not branch.is_active or branch.active_from > datetime.date.today()
+        ):
+            raise serializers.ValidationError("This branch isn't open for admissions.")
+        return branch
 
 
 class AdmissionChecklistItemSerializer(serializers.ModelSerializer):
