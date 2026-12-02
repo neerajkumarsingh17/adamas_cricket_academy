@@ -53,6 +53,11 @@ def test_a_paid_checkout_creates_the_ledger_payment():
     assert payment.billing_period == OCTOBER
     assert payment.recorded_by == desk
     assert payment.confirmation_no
+    # Verified by the gateway, so settled and invoiced straight away —
+    # there is no manual "Mark as settled" step for online payments.
+    assert payment.status == "settled"
+    assert payment.invoice_no
+    assert payment.settled_by == desk
 
 
 @pytest.mark.django_db
@@ -279,3 +284,35 @@ def test_api_a_coach_cannot_collect_ledger_payments(seeded_roles):
 
     assert response.status_code == 403
     assert not OnlinePayment.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_cash_payment_is_not_settled_automatically():
+    payment = services.record_payment(
+        PersonFactory(),
+        payment_type=_monthly_fee(),
+        amount=Decimal("2500"),
+        payment_mode="cash",
+        payment_date=datetime.date.today(),
+        user=UserFactory(),
+        billing_period=OCTOBER,
+    )
+
+    assert payment.status == "confirmed"
+    assert payment.invoice_no is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode,settled", [("gateway", True), ("cash", False)])
+def test_an_admission_fee_paid_online_is_settled_when_mirrored_into_the_ledger(mode, settled):
+    from apps.admissions.admission.tests.factories import AdmissionFactory
+    from apps.finance.payment.tests.factories import AdmissionPaymentFactory
+
+    PaymentTypeFactory(code="admission_fee")
+    admission = AdmissionFactory()  # has its Person, as at approval
+    admission_payment = AdmissionPaymentFactory(admission=admission, payment_mode=mode)
+
+    payment = services.admission_fee_paid(admission, admission_payment, user=UserFactory())
+
+    assert (payment.status == "settled") is settled
+    assert bool(payment.invoice_no) is settled

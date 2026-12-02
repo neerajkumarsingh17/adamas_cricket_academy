@@ -10,7 +10,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core.services.numbering import next_number
 
-from .models import Payment, PaymentLedgerStatus
+from .models import Payment, PaymentLedgerStatus, PaymentMode
 from .state import PaymentStateMachine
 
 
@@ -118,7 +118,7 @@ def admission_fee_paid(admission, admission_payment, *, user) -> Payment:
         raise ValidationError({"detail": "Admission has no Person yet — cannot mirror payment."})
 
     payment_type = PaymentType.objects.get(code="admission_fee")
-    return record_payment(
+    payment = record_payment(
         admission.person,
         payment_type=payment_type,
         amount=admission.fee_total,
@@ -128,6 +128,14 @@ def admission_fee_paid(admission, admission_payment, *, user) -> Payment:
         reference_no=admission_payment.receipt_no,
         idempotency_key=f"admission-fee:{admission_payment.id}",
     )
+    # Paid online: the gateway already verified it, so it is settled (and
+    # invoiced) straight away rather than waiting for a manual step.
+    if (
+        admission_payment.payment_mode == PaymentMode.GATEWAY
+        and payment.status == PaymentLedgerStatus.CONFIRMED
+    ):
+        payment = mark_settled(payment, user=user)
+    return payment
 
 
 def current_month_paid_payments():

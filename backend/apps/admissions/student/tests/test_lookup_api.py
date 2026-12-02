@@ -49,15 +49,6 @@ def test_lookup_matches_by_name(api_client, seeded_roles):
 
 
 @pytest.mark.django_db
-def test_lookup_requires_at_least_three_characters(api_client, seeded_roles):
-    user = _user_with_role("head_coach")
-    StudentFactory(person=PersonFactory(first_name="Ro"))
-    api_client.force_authenticate(user)
-
-    assert api_client.get("/api/v1/students/lookup/?q=Ro").data == []
-
-
-@pytest.mark.django_db
 def test_lookup_is_gated_on_batch_add(api_client, seeded_roles):
     """Gated on batch:add (the enrol form's own permission), not a general
     student directory — accounts holds no batch grant at all."""

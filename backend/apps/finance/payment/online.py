@@ -272,6 +272,9 @@ def _record_ledger_payment(attempt: OnlinePayment, gateway_payment_id: str) -> s
         reference_no=gateway_payment_id,
         idempotency_key=f"{attempt.gateway}:{gateway_payment_id}",
     )
+    # The gateway has verified the money arrived, so there is no manual
+    # settlement step: settle now, which also issues the invoice.
+    services.mark_settled(payment, user=attempt.created_by)
     attempt.payment = payment
     attempt.save(update_fields=["payment", "updated_at"])
     return ""

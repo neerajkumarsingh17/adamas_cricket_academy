@@ -26,7 +26,6 @@ import {
   usePaymentTypes,
   usePayments,
   useRecordPayment,
-  useSettlePayment,
 } from '../hooks/usePayments'
 import { LoadMore } from '../../../components/LoadMore'
 
@@ -307,11 +306,13 @@ function RecordPaymentForm() {
 }
 
 function PaymentRow({ payment }: { payment: Payment }) {
-  const settlePayment = useSettlePayment()
-
   return (
     <tr className="border-b border-gray-100">
-      <td className="py-2 pr-3 text-sm font-medium text-gray-900">{payment.confirmation_no}</td>
+      {/* The invoice number once the payment is verified (settled), the
+          receipt number before that — one number per payment. */}
+      <td className="py-2 pr-3 text-sm font-medium text-gray-900">
+        {payment.invoice_no ?? payment.confirmation_no}
+      </td>
       <td className="py-2 pr-3 text-sm text-gray-700">{payment.person_name}</td>
       <td className="py-2 pr-3 text-sm text-gray-700">{payment.payment_type_label}</td>
       <td className="py-2 pr-3 text-sm text-gray-700">{payment.billing_period ?? '—'}</td>
@@ -319,26 +320,12 @@ function PaymentRow({ payment }: { payment: Payment }) {
       <td className="py-2 pr-3">
         <Pill label={payment.status} />
       </td>
-      <td className="py-2 pr-3 text-sm text-gray-700">{payment.invoice_no ?? '—'}</td>
       <td className="py-2 pr-3">
         <PaymentDocumentActions
           paymentId={payment.id}
           confirmationNo={payment.confirmation_no}
           invoiceNo={payment.invoice_no ?? null}
         />
-      </td>
-      <td className="py-2 pr-3">
-        {payment.status === 'confirmed' && (
-          <Can module="payment" verb="approve">
-            <Button
-              variant="secondary"
-              disabled={settlePayment.isPending}
-              onClick={() => void settlePayment.mutateAsync(payment.id)}
-            >
-              Mark as settled
-            </Button>
-          </Can>
-        )}
       </td>
     </tr>
   )
@@ -373,15 +360,13 @@ export function PaymentsPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-gray-200 text-xs uppercase text-gray-500">
-                    <th className="py-2 pr-3">Confirmation no.</th>
+                    <th className="py-2 pr-3">No.</th>
                     <th className="py-2 pr-3">Person</th>
                     <th className="py-2 pr-3">Type</th>
                     <th className="py-2 pr-3">Period</th>
                     <th className="py-2 pr-3">Amount</th>
                     <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3">Invoice no.</th>
-                    <th className="py-2 pr-3">Documents</th>
-                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3">Document</th>
                   </tr>
                 </thead>
                 <tbody>

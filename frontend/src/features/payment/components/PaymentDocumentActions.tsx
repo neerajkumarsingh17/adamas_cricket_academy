@@ -6,9 +6,10 @@ import { blobToUrl, paymentApi } from '../api/payment'
 // Receipt/Invoice "view and download" — one small component shared by
 // PaymentsPage (staff), MyPaymentsPage (student self-service) and
 // ParentChildDetailPage (per-child), rather than tripling the fetch-as-
-// blob + preview-modal wiring three times. A payment always has a
-// confirmation_no (receipt); invoice_no is null until settled, so that
-// button only renders once there's actually an invoice to show.
+// blob + preview-modal wiring three times. One document per payment:
+// once it's verified (settled — online payments are, the moment the
+// gateway confirms them) the Invoice is the only document shown; until
+// then (e.g. cash) the Receipt is.
 export function PaymentDocumentActions({
   paymentId,
   confirmationNo,
@@ -67,15 +68,7 @@ export function PaymentDocumentActions({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={loading === 'receipt'}
-          onClick={() => void openReceipt()}
-          className="text-xs font-medium text-brand-600 hover:underline disabled:text-gray-400"
-        >
-          {loading === 'receipt' ? 'Opening…' : 'Receipt'}
-        </button>
-        {invoiceNo && (
+        {invoiceNo ? (
           <button
             type="button"
             disabled={loading === 'invoice'}
@@ -83,6 +76,15 @@ export function PaymentDocumentActions({
             className="text-xs font-medium text-brand-600 hover:underline disabled:text-gray-400"
           >
             {loading === 'invoice' ? 'Opening…' : 'Invoice'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={loading === 'receipt'}
+            onClick={() => void openReceipt()}
+            className="text-xs font-medium text-brand-600 hover:underline disabled:text-gray-400"
+          >
+            {loading === 'receipt' ? 'Opening…' : 'Receipt'}
           </button>
         )}
       </div>
