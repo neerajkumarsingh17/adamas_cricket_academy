@@ -9,7 +9,7 @@ a flat series, so it isn't part of this registry — the idcard app (T-801)
 handles it with its own counter, once it exists.
 
 Student codes are their own scheme too — {branch code}{0001}{R|NR}, one
-counter per branch and type: see next_student_code() below.
+counter per branch shared by both types: see next_student_code() below.
 """
 
 import datetime
@@ -65,8 +65,10 @@ def format_student_code(branch_code: str, number: int, *, residential: bool) -> 
 
 
 def next_student_code(branch, *, residential: bool) -> str:
-    """The next student code for `branch` and type, using the branch's code
-    as stored in the database (Django admin → Branches). The counter row is
+    """The next student code at `branch`: the branch's one counter (shared
+    by residential and non-residential), the branch's code as stored in
+    the database (Django admin → Branches), and R/NR from `residential`.
+    The counter row is
     locked (select_for_update) for the rest of the caller's transaction,
     so concurrent approvals queue up instead of sharing a number —
     CLAUDE.md rule 7, never count() + 1.
@@ -76,7 +78,7 @@ def next_student_code(branch, *, residential: bool) -> str:
     with transaction.atomic():
         try:
             with transaction.atomic():
-                StudentCodeSequence.objects.get_or_create(branch=branch, residential=residential)
+                StudentCodeSequence.objects.get_or_create(branch=branch)
         except IntegrityError:
             pass  # created by a concurrent first approval — it exists now
         # The branch code is read from the database here, in the same query
@@ -86,7 +88,7 @@ def next_student_code(branch, *, residential: bool) -> str:
         sequence = (
             StudentCodeSequence.objects.select_for_update(of=("self",))
             .select_related("branch")
-            .get(branch=branch, residential=residential)
+            .get(branch=branch)
         )
         sequence.last_number += 1
         sequence.save(update_fields=["last_number"])

@@ -119,26 +119,23 @@ class Branch(AuditedModel):
 
 
 class StudentCodeSequence(models.Model):
-    """The last student number issued per branch and type (residential /
-    non-residential) — student codes are {branch}{0001}{R|NR}, counted
-    separately for each pair. Advanced only by
+    """The last student number issued at a branch — student codes are
+    {branch}{0001}{R|NR}, one counter per branch shared by residential and
+    non-residential students (ACA0014NR, then ACA0015R). Advanced only by
     core.services.numbering.next_student_code(), under a row lock, so two
     approvals at once can never get the same number.
     """
 
     branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="+")
-    residential = models.BooleanField()
     last_number = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(
-                fields=["branch", "residential"], name="unique_student_code_sequence"
-            ),
+            models.UniqueConstraint(fields=["branch"], name="unique_student_code_sequence"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.branch.code} {'R' if self.residential else 'NR'}: {self.last_number}"
+        return f"{self.branch.code}: {self.last_number}"
 
 
 class Season(AuditedModel):

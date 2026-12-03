@@ -1,5 +1,5 @@
-"""Student codes: {branch code}{0001}{R|NR}, counted separately per branch
-and type (core.services.numbering.next_student_code)."""
+"""Student codes: {branch code}{0001}{R|NR}, one counter per branch shared
+by residential and non-residential (core.services.numbering.next_student_code)."""
 
 import datetime
 import io
@@ -26,18 +26,19 @@ def test_format():
 
 
 @pytest.mark.django_db
-def test_non_residential_and_residential_count_separately():
-    au = BranchFactory(code="AU")
+def test_one_counter_per_branch_shared_by_both_types():
+    # The academy's own example: ACA0014NR is followed by ACA0015R.
+    aca = BranchFactory(code="ACA")
 
-    codes = [
-        next_student_code(au, residential=False),
-        next_student_code(au, residential=False),
-        next_student_code(au, residential=True),
-        next_student_code(au, residential=False),
-        next_student_code(au, residential=True),
-    ]
+    codes = [next_student_code(aca, residential=False) for _ in range(14)]
+    codes.append(next_student_code(aca, residential=True))
+    codes.append(next_student_code(aca, residential=False))
 
-    assert codes == ["AU0001NR", "AU0002NR", "AU0001R", "AU0003NR", "AU0002R"]
+    assert codes[0] == "ACA0001NR"
+    assert codes[13] == "ACA0014NR"
+    assert codes[14] == "ACA0015R"
+    assert codes[15] == "ACA0016NR"
+    assert len(set(int(c[3:7]) for c in codes)) == 16  # no number used twice
 
 
 @pytest.mark.django_db
@@ -136,10 +137,10 @@ def test_renumber_applies_oldest_first_per_branch_and_type(default_branch):
         s.refresh_from_db()
     assert first.student_code == "AU0001NR"
     assert second.student_code == "AU0002NR"
-    assert hostel.student_code == "AU0001R"
+    assert hostel.student_code == "AU0003R"  # same counter as NR
     assert at_sl.student_code == "SL0001NR"
     # New approvals carry straight on from the re-numbered students.
-    assert next_student_code(default_branch, residential=False) == "AU0003NR"
+    assert next_student_code(default_branch, residential=False) == "AU0004NR"
 
 
 @pytest.mark.django_db

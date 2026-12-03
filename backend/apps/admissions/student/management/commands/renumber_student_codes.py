@@ -1,5 +1,5 @@
 """Move existing students from the old ACA/2627/0001 code to the branch
-format — {branch}{0001}{R|NR}, counted per branch and type.
+format — {branch}{0001}{R|NR}, one counter per branch for both types.
 
     python manage.py renumber_student_codes          # preview only
     python manage.py renumber_student_codes --apply  # make the change
@@ -64,15 +64,13 @@ class Command(BaseCommand):
     def _preview(self, students):
         # Same numbers --apply would issue, worked out without touching the
         # counters.
-        counters = {
-            (seq.branch_id, seq.residential): seq.last_number
-            for seq in StudentCodeSequence.objects.all()
-        }
+        counters = {seq.branch_id: seq.last_number for seq in StudentCodeSequence.objects.all()}
         for student in students:
             branch = branch_for_admission(student.admission)
-            key = (branch.id, student.residential)
-            counters[key] = counters.get(key, 0) + 1
-            new = format_student_code(branch.code, counters[key], residential=student.residential)
+            counters[branch.id] = counters.get(branch.id, 0) + 1
+            new = format_student_code(
+                branch.code, counters[branch.id], residential=student.residential
+            )
             self.stdout.write(f"{student.student_code:>20}  ->  {new}   {student.person}")
         self.stdout.write(
             self.style.WARNING(

@@ -1,5 +1,5 @@
-"""Branch master data and the default 'AU' branch seeded by
-seed_direct_admission_masters."""
+"""Branch master data and the academy's branches seeded by
+seed_direct_admission_masters: Barasat (ACA, default) and Belgharia (ACAI)."""
 
 import pytest
 from django.core.management import call_command
@@ -15,34 +15,39 @@ def _seed():
 
 
 @pytest.mark.django_db
-def test_seed_creates_au_as_the_default_branch():
+def test_seed_creates_barasat_as_default_and_belgharia():
     _seed()
 
-    au = Branch.objects.get(code="AU")
-    assert au.is_default and au.is_active
-    assert au.location_name == "Adamas Knowledge City, Barasat"
-    assert au.contact_number == "8777611088"
+    barasat = Branch.objects.get(code="ACA")
+    belgharia = Branch.objects.get(code="ACAI")
+    assert (barasat.name, barasat.is_default, barasat.is_active) == ("Barasat", True, True)
+    assert barasat.contact_number == "8777611088"
+    assert (belgharia.name, belgharia.is_default, belgharia.is_active) == (
+        "Belgharia",
+        False,
+        True,
+    )
 
 
 @pytest.mark.django_db
 def test_seed_is_idempotent_and_keeps_admin_edits():
     _seed()
-    Branch.objects.filter(code="AU").update(name="AU Main Campus", contact_number="9000000000")
+    Branch.objects.filter(code="ACA").update(name="Barasat Main", contact_number="9000000000")
 
     _seed()
 
-    au = Branch.objects.get(code="AU")
-    assert Branch.objects.filter(code="AU").count() == 1
-    assert (au.name, au.contact_number) == ("AU Main Campus", "9000000000")
+    barasat = Branch.objects.get(code="ACA")
+    assert Branch.objects.count() == 2
+    assert (barasat.name, barasat.contact_number) == ("Barasat Main", "9000000000")
 
 
 @pytest.mark.django_db
 def test_seed_does_not_take_over_an_existing_default():
-    other = BranchFactory(code="salt-lake", is_default=True)
+    other = BranchFactory(code="SL", is_default=True)
 
     _seed()
 
-    assert Branch.objects.get(code="AU").is_default is False
+    assert Branch.objects.get(code="ACA").is_default is False
     other.refresh_from_db()
     assert other.is_default is True
 
@@ -56,8 +61,8 @@ def test_seed_assigns_branchless_admissions_to_the_default_branch():
 
     old.refresh_from_db()
     elsewhere.refresh_from_db()
-    assert old.branch.code == "AU"
-    assert elsewhere.branch.code != "AU"  # an existing choice is never changed
+    assert old.branch.code == "ACA"
+    assert elsewhere.branch.code != "ACA"  # an existing choice is never changed
 
 
 @pytest.mark.django_db
@@ -69,7 +74,7 @@ def test_seed_assigns_branchless_batches_to_the_default_branch():
     _seed()
 
     old.refresh_from_db()
-    assert old.branch.code == "AU"
+    assert old.branch.code == "ACA"
 
 
 @pytest.mark.django_db
