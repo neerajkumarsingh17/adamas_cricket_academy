@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/Button'
 import { ApiError } from '../../../api/client'
@@ -31,9 +31,18 @@ const ACTION_NOTE: Record<1 | 3, string> = {
 
 // Step 2's button depends on how the fee is being paid.
 const PAY_ACTION: Record<CollectionMethod, { label: string; note: string }> = {
-  desk: { label: 'Record payment', note: 'Accounts still has to verify a desk payment.' },
-  online: { label: 'Pay online', note: 'Opens the payment window; verified automatically.' },
-  link: { label: 'Send payment link', note: 'Texts the parent a link; verified automatically.' },
+  desk: {
+    label: 'Record payment',
+    note: 'Accounts still has to verify a desk payment.',
+  },
+  online: {
+    label: 'Pay online',
+    note: 'Opens the payment window; verified automatically.',
+  },
+  link: {
+    label: 'Send payment link',
+    note: 'Texts the parent a link; verified automatically.',
+  },
 }
 
 export function DirectAdmission() {
@@ -45,6 +54,7 @@ export function DirectAdmission() {
     admission_category: 'non_residential',
     days_per_week: 3,
     preferred_slot: 'morning',
+    student_origin: 'indian',
     gender: 'M',
   })
   const [feeAmounts, setFeeAmounts] = useState<Record<string, string>>({})
@@ -78,6 +88,18 @@ export function DirectAdmission() {
     }
   }, [defaultBranchId])
 
+  // The admission fee comes from the academy's fee structure (admin →
+  // Fee structures) for the seat picked in step 1. Filled in again whenever
+  // the seat — and so the price row — changes; the desk can still adjust it.
+  const feeQuote = admission.data?.fee_quote ?? null
+  const appliedQuote = useRef<string | null>(null)
+  useEffect(() => {
+    if (!feeQuote?.fee_head || appliedQuote.current === feeQuote.fee_structure) return
+    appliedQuote.current = feeQuote.fee_structure
+    const headId = feeQuote.fee_head
+    setFeeAmounts((prev) => ({ ...prev, [headId]: feeQuote.admission_fee }))
+  }, [feeQuote])
+
   function onField(field: keyof AdmissionIntakeInput, value: unknown) {
     setIntake((prev) => ({ ...prev, [field]: value }))
     if (fieldErrors[field]) {
@@ -93,7 +115,8 @@ export function DirectAdmission() {
   function errorMessage(err: unknown): string {
     if (err instanceof ApiError) {
       const count = Object.keys(err.fieldErrors ?? {}).length
-      if (count > 0) return `${err.message} Check the field${count > 1 ? 's' : ''} highlighted below.`
+      if (count > 0)
+        return `${err.message} Check the field${count > 1 ? 's' : ''} highlighted below.`
       return err.message
     }
     // e.g. the payment window closed without paying (lib/paymentGateways).
@@ -187,7 +210,6 @@ export function DirectAdmission() {
         ? 'Verify the payment above first.'
         : ACTION_NOTE[step]
 
-
   return (
     <div className="min-h-screen bg-[var(--surface-2)] px-4 py-8">
       <div className="mx-auto max-w-6xl">
@@ -201,7 +223,11 @@ export function DirectAdmission() {
         <div className="grid grid-cols-1 gap-6 [@media(min-width:940px)]:grid-cols-[minmax(0,1fr)_306px]">
           <div className="order-2 [@media(min-width:940px)]:order-1">
             <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-              <Stepper current={step} completed={step - 1} onSelect={(n) => setStep(n as 1 | 2 | 3)} />
+              <Stepper
+                current={step}
+                completed={step - 1}
+                onSelect={(n) => setStep(n as 1 | 2 | 3)}
+              />
 
               <div className="p-5">
                 {step === 1 && (
@@ -223,7 +249,10 @@ export function DirectAdmission() {
                     }
                     consentDecisions={consentDecisions}
                     onConsentChange={(id, granted) =>
-                      setConsentDecisions((prev) => ({ ...prev, [id]: granted }))
+                      setConsentDecisions((prev) => ({
+                        ...prev,
+                        [id]: granted,
+                      }))
                     }
                     collectionMethod={collectionMethod}
                     onCollectionMethodChange={setCollectionMethod}

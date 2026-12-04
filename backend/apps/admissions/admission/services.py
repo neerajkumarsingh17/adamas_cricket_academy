@@ -17,6 +17,7 @@ from apps.people.services import resolve_person
 
 from .models import (
     Admission,
+    AdmissionCategory,
     AdmissionChecklistItem,
     AdmissionIntake,
     AdmissionSource,
@@ -447,6 +448,47 @@ def open_direct_admission_intake(*, intake_data: dict) -> Admission:
     intake.clean()
     intake.save()
     return admission
+
+
+# The FeeHead the fee chart's admission fee fills in (labelled "Admission
+# Fee"; the code predates the rename and is kept so old fee lines stay linked).
+ADMISSION_FEE_HEAD_CODE = "registration"
+
+
+def fee_structure_for_admission(admission: Admission):
+    """The fee chart row (core.FeeStructure) for this admission's seat —
+    programme, package and country from the desk's intake form — or None
+    if the chart has no price for it (or there's no intake to go on)."""
+    from apps.core.services.fees import fee_structure_for
+
+    intake = getattr(admission, "intake", None)
+    if intake is None:
+        return None
+    return fee_structure_for(
+        residential=intake.admission_category == AdmissionCategory.RESIDENTIAL,
+        days_per_week=intake.days_per_week,
+        student_origin=intake.student_origin,
+        branch=intake.branch,
+        on=timezone.localdate(),
+    )
+
+
+def fee_quote_for_admission(admission: Admission) -> dict | None:
+    """What the fee step pre-fills: the admission fee (into the Admission
+    Fee head) and, for the parent's information, the monthly fee."""
+    from apps.core.models import FeeHead
+
+    row = fee_structure_for_admission(admission)
+    if row is None:
+        return None
+    head = FeeHead.objects.filter(code=ADMISSION_FEE_HEAD_CODE, is_active=True).first()
+    return {
+        "fee_structure": row.id,
+        "name": str(row),
+        "admission_fee": row.admission_fee,
+        "monthly_fee": row.monthly_fee,
+        "fee_head": head.id if head else None,
+    }
 
 
 @transaction.atomic

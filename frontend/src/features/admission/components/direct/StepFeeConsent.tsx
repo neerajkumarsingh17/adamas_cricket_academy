@@ -7,6 +7,9 @@ import {
   PaymentMethodPicker,
 } from '../../../../components/PaymentMethodPicker'
 
+const rupees = (amount: string) =>
+  `₹${Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+
 export function StepFeeConsent({
   bootstrap,
   admission,
@@ -43,6 +46,7 @@ export function StepFeeConsent({
   guardianMobile: string
 }) {
   const feeHeads = bootstrap?.fee_heads ?? []
+  const feeQuote = admission?.fee_quote ?? null
   const consentTypes = bootstrap?.consent_types ?? []
   const requiredConsents = consentTypes.filter((c) => c.is_mandatory)
   const optionalConsents = consentTypes.filter((c) => !c.is_mandatory)
@@ -67,6 +71,21 @@ export function StepFeeConsent({
     <div className="space-y-8">
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold text-[var(--ink)]">Fee collected</legend>
+        {admission &&
+          (feeQuote ? (
+            <div className="rounded-md border border-brand-100 bg-brand-50 px-4 py-3 text-sm">
+              <p className="font-medium text-[var(--ink)]">Fee structure: {feeQuote.name}</p>
+              <p className="mt-1 text-gray-600">
+                Admission fee <strong>{rupees(feeQuote.admission_fee)}</strong> · Monthly fee{' '}
+                <strong>{rupees(feeQuote.monthly_fee)}</strong>
+              </p>
+            </div>
+          ) : (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              The fee structure has no price for this seat. Enter the fee, or add the price in admin
+              → Fee structures.
+            </p>
+          ))}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {feeHeads.map((head) => (
             <Field
@@ -148,7 +167,9 @@ export function StepFeeConsent({
           <p className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm text-[var(--ink-2)]">
             A link for <strong className="text-[var(--ink)]">₹{dueNow.toFixed(2)}</strong> is sent
             by SMS to{' '}
-            <strong className="text-[var(--ink)]">{guardianMobile || "the guardian's mobile"}</strong>{' '}
+            <strong className="text-[var(--ink)]">
+              {guardianMobile || "the guardian's mobile"}
+            </strong>{' '}
             and stays valid for 7 days. The admission moves on by itself once it's paid.
           </p>
         )}

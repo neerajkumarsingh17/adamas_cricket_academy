@@ -386,7 +386,7 @@ def test_create_direct_admission_records_the_branch(api_client, seeded_roles):
     )
 
     assert response.status_code == 201, response.data
-    assert response.data["intake"]["branch"] == str(branch.id)
+    assert str(response.data["intake"]["branch"]) == str(branch.id)
     assert response.data["intake"]["branch_name"] == "AU"
 
 

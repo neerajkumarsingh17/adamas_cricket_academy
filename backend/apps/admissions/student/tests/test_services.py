@@ -29,7 +29,7 @@ def _user_with_role(role_code: str):
 
 
 @pytest.mark.django_db
-def test_approve_admission_creates_a_student_and_history_row(seeded_roles):
+def test_approve_admission_creates_a_student_and_history_row(seeded_roles, default_branch):
     ApprovalRule.objects.update_or_create(
         module="admission",
         action="approve",
@@ -54,7 +54,7 @@ def test_approve_admission_creates_a_student_and_history_row(seeded_roles):
 
     student = services.approve_admission(admission, user=approver)
 
-    assert student.student_code.startswith("ACA/")
+    assert student.student_code == "AU0001NR"  # default branch, first non-residential
     assert student.status == StudentStatus.ACTIVE
     admission.refresh_from_db()
     assert admission.step == AdmissionStep.APPROVED
@@ -154,7 +154,7 @@ def test_withdrawn_to_active_is_not_a_transition(seeded_roles):
 
 
 @pytest.mark.django_db
-def test_re_admission_reuses_the_same_person(seeded_roles):
+def test_re_admission_reuses_the_same_person(seeded_roles, default_branch):
     person = PersonFactory()
     StudentFactory(person=person, status=StudentStatus.WITHDRAWN)
     requester = _user_with_role("administration")

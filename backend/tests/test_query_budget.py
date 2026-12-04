@@ -18,6 +18,7 @@ reported as uncovered rather than silently passing.
 import datetime
 import importlib
 import pkgutil
+from typing import cast
 
 import pytest
 from django.db import connection
@@ -28,7 +29,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.test import APIClient
 
 import apps
-from apps.iam.models import Role, UserRole
+from apps.iam.models import Role, User, UserRole
 from apps.iam.tests.factories import UserFactory
 
 FEW, MORE = 3, 6
@@ -69,7 +70,7 @@ def _list_routes():
 
 def _factories():
     """model -> its factory, from every apps/**/tests/factories.py."""
-    found = {}
+    found: dict[type, type[DjangoModelFactory]] = {}
     for module_info in pkgutil.walk_packages(apps.__path__, "apps."):
         if not module_info.name.endswith(".tests.factories"):
             continue
@@ -94,7 +95,7 @@ FACTORIES = _factories()
 @pytest.fixture
 def staff_client(seeded_roles):
     """Holds every role, so every list is visible at all-scope."""
-    user = UserFactory()
+    user = cast(User, UserFactory())
     for role in Role.objects.all():
         UserRole.objects.create(user=user, role=role, valid_from=datetime.date(2020, 1, 1))
     client = APIClient()

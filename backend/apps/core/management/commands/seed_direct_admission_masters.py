@@ -11,11 +11,12 @@ documents (passport photograph, previous cricket records) get new codes.
 """
 
 import datetime
+from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.core.models import Branch, ConsentType, DocumentType, FeeHead, PaymentType
+from apps.core.models import Branch, ConsentType, DocumentType, FeeHead, FeeStructure, PaymentType
 
 # The academy's branches. Each is created once if missing and is then owned
 # by Django admin: a re-run never overwrites edits made there. The first one
@@ -38,6 +39,19 @@ BRANCHES = [
         "location_name": "Belgharia",
         "active_from": datetime.date(2026, 4, 1),
     },
+]
+
+# The academy's fee chart (core.FeeStructure), for every branch, from the
+# start of the 2026-27 season:
+# (programme, days a week — None = all days, country, admission fee, monthly fee).
+# Each row is created once if missing and then owned by Django admin →
+# Fee structures: a re-run never overwrites a price changed there.
+FEE_STRUCTURE_FROM = datetime.date(2026, 4, 1)
+FEE_STRUCTURES = [
+    ("non_residential", 2, "indian", "7000", "2500"),
+    ("non_residential", 3, "indian", "7000", "3500"),
+    ("residential", None, "indian", "35000", "10000"),
+    ("residential", None, "foreign", "40000", "11000"),
 ]
 
 FEE_HEADS = [
@@ -139,9 +153,7 @@ NEW_DOCUMENT_TYPES = [
 
 
 class Command(BaseCommand):
-    help = (
-        "Seed master data the direct-admission feature reads (branches, fee heads, consent, docs)."
-    )
+    help = "Seed master data the direct-admission feature reads (branches, fees, consent, docs)."
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -149,6 +161,7 @@ class Command(BaseCommand):
             "branches created": 0,
             "admissions assigned to the default branch": 0,
             "batches assigned to the default branch": 0,
+            "fee structures created": 0,
             "fee heads": 0,
             "fee heads retired": 0,
             "payment types": 0,
@@ -158,6 +171,20 @@ class Command(BaseCommand):
         }
 
         self._seed_branches(counts)
+
+        for seat_type, days, origin, admission_fee, monthly_fee in FEE_STRUCTURES:
+            _, created = FeeStructure.objects.get_or_create(
+                branch=None,
+                seat_type=seat_type,
+                days_per_week=days,
+                student_origin=origin,
+                effective_from=FEE_STRUCTURE_FROM,
+                defaults={
+                    "admission_fee": Decimal(admission_fee),
+                    "monthly_fee": Decimal(monthly_fee),
+                },
+            )
+            counts["fee structures created"] += int(created)
 
         for code, label, is_mandatory, display_order in FEE_HEADS:
             FeeHead.objects.update_or_create(

@@ -8,7 +8,8 @@ may ever be hardcoded elsewhere in the codebase — code that needs "the
 enquiry sources" or "the document types" queries these tables.
 """
 
-from django.core.validators import RegexValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
 from .base import AuditedModel
@@ -285,6 +286,84 @@ class PaymentType(AuditedModel):
 
     def __str__(self) -> str:
         return self.label
+
+
+class SeatType(models.TextChoices):
+    # Same values as admissions' AdmissionCategory (core can't import it).
+    RESIDENTIAL = "residential", "Residential"
+    NON_RESIDENTIAL = "non_residential", "Non-residential"
+
+
+class StudentOrigin(models.TextChoices):
+    INDIAN = "indian", "India"
+    FOREIGN = "foreign", "Foreigner"
+
+
+class FeeStructure(AuditedModel):
+    """The academy's fee chart: what a seat costs at admission and every
+    month, by programme (residential or not), package (days a week) and
+    the student's country. Edited in Django admin. The admission desk
+    and the monthly-fee form both read it (core.services.fees), so a new
+    price is one admin edit, never a release.
+
+    `days_per_week` is empty for "all days" (residential). `branch` is
+    empty for a price that holds at every branch; a branch-specific row
+    wins over it. A price change is a new row with a later
+    `effective_from`, so what was charged before stays on record.
+    """
+
+    branch = models.ForeignKey(
+        Branch,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fee_structures",
+        help_text="Leave empty for a price that holds at every branch.",
+    )
+    seat_type = models.CharField("programme", max_length=16, choices=SeatType.choices)
+    days_per_week = models.PositiveSmallIntegerField(
+        "package (days a week)",
+        null=True,
+        blank=True,
+        help_text="Leave empty for all days (residential).",
+    )
+    student_origin = models.CharField(
+        "country", max_length=10, choices=StudentOrigin.choices, default=StudentOrigin.INDIAN
+    )
+    admission_fee = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    monthly_fee = models.DecimalField(
+        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    effective_from = models.DateField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["seat_type", "days_per_week", "student_origin", "-effective_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["branch", "seat_type", "days_per_week", "student_origin", "effective_from"],
+                name="unique_fee_structure",
+                nulls_distinct=False,
+            )
+        ]
+
+    @property
+    def package_label(self) -> str:
+        return f"{self.days_per_week} days" if self.days_per_week else "All days"
+
+    def __str__(self) -> str:
+        return (
+            f"{self.get_seat_type_display()} · {self.package_label} · "
+            f"{self.get_student_origin_display()}"
+        )
+
+    def clean(self):
+        if self.seat_type == SeatType.NON_RESIDENTIAL and not self.days_per_week:
+            raise ValidationError({"days_per_week": "Required for a non-residential programme."})
+        if self.seat_type == SeatType.RESIDENTIAL and self.days_per_week:
+            raise ValidationError({"days_per_week": "Leave empty — residential is all days."})
 
 
 class ConsentType(AuditedModel):

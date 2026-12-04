@@ -153,5 +153,7 @@ class Command(BaseCommand):
             )
             for login_id, person in placeholder_people:
                 self.stdout.write(
-                    self.style.WARNING(f"  - {login_id}: Person id={person.id}, mobile={person.mobile}")
+                    self.style.WARNING(
+                        f"  - {login_id}: Person id={person.id}, mobile={person.mobile}"
+                    )
                 )

@@ -190,7 +190,7 @@ def test_accounts_cannot_open_a_direct_admission(api_client, seeded_roles):
 
 @pytest.mark.django_db
 def test_administration_can_finalize_a_direct_admission_without_academy_head(
-    api_client, seeded_roles
+    api_client, seeded_roles, default_branch
 ):
     # Step 2.1 is the *only* forward path for a direct admission now — fee
     # first, then documents (admission/state.py's `_guard_documents_pending`

@@ -2804,8 +2804,9 @@ export interface paths {
         };
         /**
          * @description GET /payments/current-fee/?person=<id> — the amount RecordPayment-
-         *     Form pre-fills for a "monthly coaching fee" payment, computed from
-         *     the person's active Student + active BatchEnrollment: `Batch.
+         *     Form pre-fills for a "monthly coaching fee" payment: the fee chart's
+         *     (core.FeeStructure) monthly fee for the student's seat; failing that,
+         *     from the person's active Student + active BatchEnrollment: `Batch.
          *     residential_monthly_fee` if `Student.residential`, else `Batch.
          *     monthly_fee`. Still just a default — the form field stays editable
          *     (CurrentFeeSerializer's own docstring).
@@ -4353,6 +4354,7 @@ export interface components {
             readonly intake: components["schemas"]["AdmissionIntake"] | null;
             readonly direct_payment: components["schemas"]["AdmissionPayment"] | null;
             readonly online_payment: components["schemas"]["OnlinePayment"] | null;
+            readonly fee_quote: components["schemas"]["FeeQuote"] | null;
             /**
              * @description Empty on list rows — see AdmissionViewSet.get_serializer_context;
              *     GET /admissions/{id}/ carries the real list.
@@ -4397,6 +4399,8 @@ export interface components {
             readonly admission_category: components["schemas"]["AdmissionCategoryEnum"];
             readonly days_per_week: (components["schemas"]["DaysPerWeekEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly preferred_slot: components["schemas"]["PreferredSlotEnum"];
+            /** Country */
+            readonly student_origin: components["schemas"]["StudentOriginEnum"];
             readonly full_name: string;
             /** Format: date */
             readonly date_of_birth: string;
@@ -4686,6 +4690,7 @@ export interface components {
         Branch: {
             /** Format: uuid */
             readonly id: string;
+            /** @description Short code used in student IDs, e.g. AU → AU0001NR. Letters and digits only. */
             code: string;
             name: string;
             location_name?: string;
@@ -4947,6 +4952,18 @@ export interface components {
          * @enum {string}
          */
         FeePaymentStatusEnum: "not_applicable" | "pending" | "paid" | "waived";
+        /** @description The fee chart's price for an admission's seat (core.FeeStructure). */
+        FeeQuote: {
+            /** Format: uuid */
+            fee_structure: string;
+            name: string;
+            /** Format: decimal */
+            admission_fee: string;
+            /** Format: decimal */
+            monthly_fee: string;
+            /** Format: uuid */
+            fee_head: string | null;
+        };
         /**
          * @description * `M` - Male
          *     * `F` - Female
@@ -6195,6 +6212,12 @@ export interface components {
             readonly building_name: string | null;
             readonly room_number: string;
         };
+        /**
+         * @description * `indian` - India
+         *     * `foreign` - Foreigner
+         * @enum {string}
+         */
+        StudentOriginEnum: "indian" | "foreign";
         /**
          * @description GET /students/{id}/profile/ — read shape. `blood_group`/`email`
          *     aren't `StudentProfile` fields (see its docstring — both already live

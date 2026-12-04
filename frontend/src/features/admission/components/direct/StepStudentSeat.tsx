@@ -108,6 +108,16 @@ export function StepStudentSeat({
               onChange={setResidential}
             />
           </Field>
+          <Field label="Country" error={err('student_origin')}>
+            <Segmented
+              value={intake.student_origin ?? 'indian'}
+              options={[
+                { value: 'indian', label: 'India' },
+                { value: 'foreign', label: 'Foreigner' },
+              ]}
+              onChange={(v) => onField('student_origin', v)}
+            />
+          </Field>
         </div>
         {!isResidential && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -255,7 +265,11 @@ export function StepStudentSeat({
               onChange={(e) => onField('guardian_name', e.target.value)}
             />
           </Field>
-          <Field label="Relationship" htmlFor="guardian_relationship" error={err('guardian_relationship')}>
+          <Field
+            label="Relationship"
+            htmlFor="guardian_relationship"
+            error={err('guardian_relationship')}
+          >
             <select
               id="guardian_relationship"
               className={inputClass}
@@ -315,7 +329,11 @@ export function StepStudentSeat({
             </select>
           </Field>
         </div>
-        <Field label="Emergency contact" htmlFor="emergency_contact" error={err('emergency_contact')}>
+        <Field
+          label="Emergency contact"
+          htmlFor="emergency_contact"
+          error={err('emergency_contact')}
+        >
           <input
             id="emergency_contact"
             type="tel"
@@ -340,7 +358,11 @@ export function StepStudentSeat({
       {isResidential && (
         <fieldset className="space-y-4 border-l-[3px] border-[var(--accent)] pl-4">
           <legend className="mb-1 text-sm font-semibold text-[var(--ink)]">Residential</legend>
-          <Field label="Local guardian name" htmlFor="local_guardian_name" error={err('local_guardian_name')}>
+          <Field
+            label="Local guardian name"
+            htmlFor="local_guardian_name"
+            error={err('local_guardian_name')}
+          >
             <input
               id="local_guardian_name"
               className={inputClass}
@@ -348,7 +370,11 @@ export function StepStudentSeat({
               onChange={(e) => onField('local_guardian_name', e.target.value)}
             />
           </Field>
-          <Field label="Local guardian contact" htmlFor="local_guardian_mobile" error={err('local_guardian_mobile')}>
+          <Field
+            label="Local guardian contact"
+            htmlFor="local_guardian_mobile"
+            error={err('local_guardian_mobile')}
+          >
             <input
               id="local_guardian_mobile"
               type="tel"

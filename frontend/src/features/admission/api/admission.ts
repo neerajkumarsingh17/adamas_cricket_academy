@@ -63,7 +63,10 @@ export const admissionApi = {
   programmes: () => request<ListResponse<Programme>>('/master/programmes/'),
 
   open: (body: { trial_registration: string; programme: string; residential: boolean }) =>
-    request<Admission>('/admissions/', { method: 'POST', body: JSON.stringify(body) }),
+    request<Admission>('/admissions/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   openDirect: (body: {
     first_name: string
@@ -79,7 +82,11 @@ export const admissionApi = {
     programme: string
     reason: string
     residential: boolean
-  }) => request<Admission>('/admissions/direct/', { method: 'POST', body: JSON.stringify(body) }),
+  }) =>
+    request<Admission>('/admissions/direct/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   // 404 means "no in-progress direct admission for me right now" — a
   // normal, expected outcome for this self-service lookup (most students
@@ -204,6 +211,7 @@ export type AdmissionIntakeInput = Partial<{
   admission_category: 'residential' | 'non_residential'
   days_per_week: 2 | 3 | 5 | null
   preferred_slot: 'morning' | 'evening' | ''
+  student_origin: 'indian' | 'foreign'
   full_name: string
   date_of_birth: string
   gender: 'M' | 'F' | 'O'
@@ -227,10 +235,16 @@ export const directAdmissionApi = {
   bootstrap: () => request<DirectAdmissionBootstrap>('/admissions/direct/bootstrap/'),
 
   create: (body: AdmissionIntakeInput) =>
-    request<Admission>('/admissions/direct/', { method: 'POST', body: JSON.stringify(body) }),
+    request<Admission>('/admissions/direct/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   patch: (id: string, body: AdmissionIntakeInput & { residential?: boolean }) =>
-    request<Admission>(`/admissions/${id}/`, { method: 'PATCH', body: JSON.stringify(body) }),
+    request<Admission>(`/admissions/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
 
   setFees: (id: string, lines: { fee_head: string; amount: string }[]) =>
     request<Admission>(`/admissions/${id}/fees/`, {
@@ -250,7 +264,10 @@ export const directAdmissionApi = {
 
   recordPayment: (
     id: string,
-    body: { payment_mode: 'upi' | 'cash' | 'cheque' | 'online_transfer'; payment_date: string },
+    body: {
+      payment_mode: 'upi' | 'cash' | 'cheque' | 'online_transfer'
+      payment_date: string
+    },
     idempotencyKey: string,
   ) =>
     request<Admission>(`/admissions/${id}/record-payment/`, {
@@ -273,16 +290,24 @@ export const directAdmissionApi = {
     }),
 
   sendPaymentLink: (id: string) =>
-    request<Admission>(`/admissions/${id}/online-payment/send-link/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/online-payment/send-link/`, {
+      method: 'POST',
+    }),
 
   resendPaymentLink: (id: string) =>
-    request<Admission>(`/admissions/${id}/online-payment/resend-link/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/online-payment/resend-link/`, {
+      method: 'POST',
+    }),
 
   cancelPaymentLink: (id: string) =>
-    request<Admission>(`/admissions/${id}/online-payment/cancel-link/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/online-payment/cancel-link/`, {
+      method: 'POST',
+    }),
 
   syncOnlinePayment: (id: string) =>
-    request<Admission>(`/admissions/${id}/online-payment/sync/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/online-payment/sync/`, {
+      method: 'POST',
+    }),
 
   verifyPayment: (id: string, approved: boolean, reason?: string) =>
     request<Admission>(`/admissions/${id}/verify-payment/`, {
@@ -291,10 +316,14 @@ export const directAdmissionApi = {
     }),
 
   submitDocuments: (id: string) =>
-    request<Admission>(`/admissions/${id}/submit-documents/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/submit-documents/`, {
+      method: 'POST',
+    }),
 
   verifyDocuments: (id: string) =>
-    request<Admission>(`/admissions/${id}/verify-documents/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/verify-documents/`, {
+      method: 'POST',
+    }),
 
   cancel: (id: string, reason: string) =>
     request<Admission>(`/admissions/${id}/cancel/`, {

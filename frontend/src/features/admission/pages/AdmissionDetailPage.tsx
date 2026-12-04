@@ -378,6 +378,12 @@ function DirectAdmissionSummary({ admission }: { admission: Admission }) {
           <dd className="text-gray-900">{intake?.branch_name ?? '—'}</dd>
         </div>
         <div>
+          <dt className="text-gray-500">Country</dt>
+          <dd className="text-gray-900">
+            {intake?.student_origin === 'foreign' ? 'Foreigner' : 'India'}
+          </dd>
+        </div>
+        <div>
           <dt className="text-gray-500">Age group</dt>
           <dd className="text-gray-900">{intake?.age_category_name ?? '—'}</dd>
         </div>

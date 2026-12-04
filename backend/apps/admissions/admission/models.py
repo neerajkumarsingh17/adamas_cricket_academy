@@ -8,7 +8,15 @@ from django.db.models import Sum
 
 from apps.admissions.enquiry.models import Enquiry, PlayingRole
 from apps.admissions.trial.models import PaymentStatus, TrialRegistration
-from apps.core.models import AgeCategory, AuditedModel, ConsentType, DocumentType, Programme, Season
+from apps.core.models import (
+    AgeCategory,
+    AuditedModel,
+    ConsentType,
+    DocumentType,
+    Programme,
+    Season,
+    StudentOrigin,
+)
 from apps.people.models import Gender, Person, Relationship
 
 
@@ -244,6 +252,11 @@ class AdmissionIntake(AuditedModel):
     admission_category = models.CharField(max_length=16, choices=AdmissionCategory.choices)
     days_per_week = models.SmallIntegerField(choices=DaysPerWeek.choices, null=True, blank=True)
     preferred_slot = models.CharField(max_length=10, choices=PreferredSlot.choices, blank=True)
+    # Picks the price row in the fee chart (core.FeeStructure) together
+    # with admission_category and days_per_week.
+    student_origin = models.CharField(
+        "country", max_length=10, choices=StudentOrigin.choices, default=StudentOrigin.INDIAN
+    )
 
     # Student
     full_name = models.CharField(max_length=120)

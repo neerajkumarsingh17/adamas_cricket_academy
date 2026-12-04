@@ -1,4 +1,5 @@
 import datetime
+from decimal import Decimal
 
 import factory
 from factory.django import DjangoModelFactory
@@ -16,6 +17,7 @@ from apps.core.models import (
     DocumentType,
     EnquirySource,
     FeeHead,
+    FeeStructure,
     PaymentType,
     Programme,
     Season,
@@ -55,6 +57,18 @@ class BranchFactory(DjangoModelFactory):
     location_name = "Barasat"
     active_from = datetime.date(2026, 4, 1)
     is_active = True
+
+
+class FeeStructureFactory(DjangoModelFactory):
+    class Meta:
+        model = FeeStructure
+
+    seat_type = "non_residential"
+    days_per_week = 2
+    student_origin = "indian"
+    admission_fee = Decimal("7000.00")
+    monthly_fee = Decimal("2500.00")
+    effective_from = datetime.date(2026, 4, 1)
 
 
 class SeasonFactory(DjangoModelFactory):

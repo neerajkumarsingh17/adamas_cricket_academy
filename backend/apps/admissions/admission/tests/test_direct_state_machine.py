@@ -49,10 +49,13 @@ def test_draft_to_payment_recorded_requires_a_complete_intake():
     admission = DirectAdmissionFactory()  # no intake at all
     user = UserFactory()
 
-    with pytest.raises(InvalidTransition):
+    # The guard names what's missing rather than a generic InvalidTransition.
+    with pytest.raises(ValidationError) as exc:
         services.record_direct_payment(
             admission, payment_mode="upi", payment_date=datetime.date.today(), user=user
         )
+
+    assert "Intake details" in str(exc.value.detail["detail"])
 
 
 @pytest.mark.django_db
@@ -64,10 +67,12 @@ def test_draft_to_payment_recorded_requires_mandatory_consents():
     ConsentTypeFactory(is_mandatory=True)  # exists, but never decided on
     user = UserFactory()
 
-    with pytest.raises(InvalidTransition):
+    with pytest.raises(ValidationError) as exc:
         services.record_direct_payment(
             admission, payment_mode="upi", payment_date=datetime.date.today(), user=user
         )
+
+    assert "consents" in exc.value.detail
 
 
 @pytest.mark.django_db
@@ -83,10 +88,12 @@ def test_draft_to_payment_recorded_requires_mandatory_fee_heads():
     FeeHeadFactory(is_mandatory=True)  # exists, but no fee line covers it
     user = UserFactory()
 
-    with pytest.raises(InvalidTransition):
+    with pytest.raises(ValidationError) as exc:
         services.record_direct_payment(
             admission, payment_mode="upi", payment_date=datetime.date.today(), user=user
         )
+
+    assert "fee_lines" in exc.value.detail
 
 
 @pytest.mark.django_db

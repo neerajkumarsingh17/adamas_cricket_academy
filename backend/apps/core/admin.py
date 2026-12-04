@@ -11,6 +11,7 @@ from .models import (
     DocumentType,
     EnquirySource,
     FeeHead,
+    FeeStructure,
     PaymentType,
     Programme,
     Season,
@@ -100,6 +101,36 @@ class FeeHeadAdmin(admin.ModelAdmin):
     list_display = ["label", "code", "applies_to", "is_mandatory", "display_order", "is_active"]
     list_filter = ["applies_to", "is_mandatory", "is_active"]
     search_fields = ["code", "label"]
+
+
+@admin.register(FeeStructure)
+class FeeStructureAdmin(admin.ModelAdmin):
+    list_display = [
+        "seat_type",
+        "package",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "branch",
+        "effective_from",
+        "is_active",
+    ]
+    list_filter = ["seat_type", "student_origin", "branch", "is_active"]
+    list_editable = ["admission_fee", "monthly_fee", "is_active"]
+    fields = [
+        "seat_type",
+        "days_per_week",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "branch",
+        "effective_from",
+        "is_active",
+    ]
+
+    @admin.display(description="Package", ordering="days_per_week")
+    def package(self, obj):
+        return obj.package_label
 
 
 @admin.register(ConsentType)

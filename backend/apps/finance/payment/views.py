@@ -139,8 +139,9 @@ class PaymentRecordView(APIView):
 
 class CurrentFeeView(APIView):
     """GET /payments/current-fee/?person=<id> — the amount RecordPayment-
-    Form pre-fills for a "monthly coaching fee" payment, computed from
-    the person's active Student + active BatchEnrollment: `Batch.
+    Form pre-fills for a "monthly coaching fee" payment: the fee chart's
+    (core.FeeStructure) monthly fee for the student's seat; failing that,
+    from the person's active Student + active BatchEnrollment: `Batch.
     residential_monthly_fee` if `Student.residential`, else `Batch.
     monthly_fee`. Still just a default — the form field stays editable
     (CurrentFeeSerializer's own docstring).
@@ -178,6 +179,24 @@ class CurrentFeeView(APIView):
         if student is None:
             return Response(CurrentFeeSerializer({"amount": None}).data)
 
+        # The fee chart first (core.FeeStructure): programme from the
+        # student (residential can change after admission), package and
+        # country from the admission desk's intake form.
+        from apps.admissions.admission.models import AdmissionIntake
+        from apps.core.services.fees import fee_structure_for
+
+        intake = AdmissionIntake.objects.filter(admission_id=student.admission_id).first()
+        if intake is not None:
+            row = fee_structure_for(
+                residential=student.residential,
+                days_per_week=intake.days_per_week,
+                student_origin=intake.student_origin,
+                branch=intake.branch,
+            )
+            if row is not None:
+                return Response(CurrentFeeSerializer({"amount": row.monthly_fee}).data)
+
+        # No price in the chart for this seat — the batch's own fee.
         enrollment = (
             BatchEnrollment.objects.filter(student=student, is_active=True)
             .select_related("batch")

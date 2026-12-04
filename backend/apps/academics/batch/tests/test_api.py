@@ -279,7 +279,7 @@ def test_a_new_batch_records_its_branch(api_client, seeded_roles):
     )
 
     assert response.status_code == 201, response.data
-    assert response.data["branch"] == str(branch.id)
+    assert str(response.data["branch"]) == str(branch.id)
     assert response.data["branch_name"] == "AU"
 
 

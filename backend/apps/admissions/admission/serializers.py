@@ -33,6 +33,7 @@ class AdmissionIntakeSerializer(serializers.ModelSerializer):
             "admission_category",
             "days_per_week",
             "preferred_slot",
+            "student_origin",
             "full_name",
             "date_of_birth",
             "age_category",
@@ -75,6 +76,7 @@ class AdmissionIntakeWriteSerializer(serializers.ModelSerializer):
             "admission_category",
             "days_per_week",
             "preferred_slot",
+            "student_origin",
             "full_name",
             "date_of_birth",
             "gender",
@@ -132,6 +134,16 @@ class AdmissionChecklistItemSerializer(serializers.ModelSerializer):
         return document.rejection_reason if document is not None else ""
 
 
+class FeeQuoteSerializer(serializers.Serializer):
+    """The fee chart's price for an admission's seat (core.FeeStructure)."""
+
+    fee_structure = serializers.UUIDField()
+    name = serializers.CharField()
+    admission_fee = serializers.DecimalField(max_digits=10, decimal_places=2)
+    monthly_fee = serializers.DecimalField(max_digits=10, decimal_places=2)
+    fee_head = serializers.UUIDField(allow_null=True)
+
+
 class AdmissionSerializer(serializers.ModelSerializer):
     # allow_null=True: person is nullable on the model (a source=DIRECT
     # admission has none until approve_admission() resolves one) — without
@@ -148,6 +160,7 @@ class AdmissionSerializer(serializers.ModelSerializer):
     next_actions = serializers.SerializerMethodField()
     direct_payment = serializers.SerializerMethodField()
     online_payment = serializers.SerializerMethodField()
+    fee_quote = serializers.SerializerMethodField()
 
     class Meta:
         model = Admission
@@ -179,6 +192,7 @@ class AdmissionSerializer(serializers.ModelSerializer):
             "intake",
             "direct_payment",
             "online_payment",
+            "fee_quote",
             "next_actions",
             "created_at",
             "updated_at",
@@ -209,6 +223,17 @@ class AdmissionSerializer(serializers.ModelSerializer):
                 status__in=[OnlinePaymentStatus.CANCELLED, OnlinePaymentStatus.EXPIRED]
             ).first()
         return OnlinePaymentSerializer(attempt).data if attempt is not None else None
+
+    @extend_schema_field(FeeQuoteSerializer(allow_null=True))
+    def get_fee_quote(self, obj: Admission) -> dict | None:
+        """Detail only (same switch as next_actions) — it's a lookup per
+        row, and only the fee step needs it."""
+        from . import services
+
+        if not self.context.get("include_next_actions", True):
+            return None
+        quote = services.fee_quote_for_admission(obj)
+        return FeeQuoteSerializer(quote).data if quote is not None else None
 
     def get_next_actions(self, obj: Admission) -> list[str]:
         """Empty on list rows — see AdmissionViewSet.get_serializer_context;

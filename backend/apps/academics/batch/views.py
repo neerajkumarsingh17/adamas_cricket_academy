@@ -166,7 +166,8 @@ class UpcomingSessionPagination(DefaultCursorPagination):
     CursorPagination requires for a stable cursor.
     """
 
-    ordering = ["date", "start_time", "id"]
+    # DRF accepts a list here; its type stubs only allow a single field.
+    ordering = ["date", "start_time", "id"]  # type: ignore[assignment]
 
 
 class TrainingSessionViewSet(_NoDirectWriteMixin, ModuleScopedViewSet):
