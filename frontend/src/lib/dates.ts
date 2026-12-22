@@ -34,8 +34,18 @@ export function currentMonth(): string {
 }
 
 const MONTH_LABELS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ]
 
 // "2026-09-01" (a billing_period, always pinned to the 1st — Payment.
@@ -49,4 +59,15 @@ export function formatMonth(iso: string): string {
 
 export function today(): string {
   return new Date().toISOString().slice(0, 10)
+}
+
+/** "2500.00" → "₹2,500"; "2500.50" → "₹2,500.50" (Indian digit grouping). */
+export function formatRupees(amount: string | number | null | undefined): string {
+  if (amount === null || amount === undefined || amount === '') return '—'
+  const value = Number(amount)
+  if (Number.isNaN(value)) return `₹${amount}`
+  return `₹${value.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`
 }

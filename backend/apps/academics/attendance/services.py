@@ -86,6 +86,16 @@ def _assert_within_mark_window(session) -> None:
         raise SessionWindowClosed()
 
 
+def attendance_not_required(student) -> bool:
+    """The ONLY place that decides who attendance is taken for. Residential
+    (boarding) students are excluded: they live on campus and their fees
+    depend on the branch, not on sessions attended. Read from
+    Student.residential each time, so a student who moves into or out of
+    the hostel is dropped from or added back to rosters from that day on.
+    """
+    return bool(student.residential)
+
+
 def attendance_percentage(student, start: datetime.date, end: datetime.date) -> Decimal | None:
     """The ONLY place this formula exists — nothing else may recompute or
     approximate it. Only sessions that actually happened count at all
@@ -96,7 +106,14 @@ def attendance_percentage(student, start: datetime.date, end: datetime.date) -> 
     Returns None, not 0, when there is nothing to compute a percentage
     from (no conducted sessions in range) — "no data" and "0% attendance"
     are different facts.
+
+    Residential students always get None: attendance isn't taken for
+    them (see attendance_not_required), so any percentage would be
+    meaningless — including one built from marks taken before the
+    student became residential.
     """
+    if attendance_not_required(student):
+        return None
     qs = Attendance.objects.filter(
         student=student,
         session__date__range=(start, end),
@@ -135,6 +152,15 @@ def mark_bulk(session, marks: list[dict], user) -> list[dict]:
         try:
             with transaction.atomic():
                 student = Student.objects.get(pk=student_id)
+                if attendance_not_required(student):
+                    results.append(
+                        {
+                            "student": student_id,
+                            "ok": False,
+                            "error": "Attendance is not taken for residential students.",
+                        }
+                    )
+                    continue
                 attendance = Attendance.objects.create(
                     session=session,
                     student=student,
@@ -259,10 +285,17 @@ def roster(session) -> dict:
     dependency direction (docs/00-project-structure.md: attendance hangs
     off batch, never the reverse) only allows this app to import that
     one — not the other way around.
+
+    Residential students are left off: attendance isn't taken for them
+    (attendance_not_required).
     """
     from apps.people.serializers import PersonSerializer
 
-    enrollments = session.batch.enrollments.filter(is_active=True).select_related("student__person")
+    enrollments = (
+        session.batch.enrollments.filter(is_active=True)
+        .exclude(student__residential=True)  # attendance_not_required()
+        .select_related("student__person")
+    )
     marks = {a.student_id: a for a in Attendance.objects.filter(session=session)}
 
     return {
@@ -296,6 +329,8 @@ def monthly_report(batch, month: datetime.date) -> dict:
     Each row's `percentage` is attendance_percentage() itself, called
     once per student — the same formula the self-service portal uses,
     never re-derived from the grid's own marks.
+
+    Residential students have no row: attendance isn't taken for them.
     """
     start = month.replace(day=1)
     end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
@@ -304,6 +339,7 @@ def monthly_report(batch, month: datetime.date) -> dict:
     enrollments = (
         batch.enrollments.filter(from_date__lte=end)
         .filter(Q(to_date__isnull=True) | Q(to_date__gte=start))
+        .exclude(student__residential=True)  # attendance_not_required()
         .select_related("student__person")
     )
 

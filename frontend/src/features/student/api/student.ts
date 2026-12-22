@@ -1,9 +1,12 @@
 import { request } from '../../../api/client'
 import type { components } from '../../../api/types.gen'
-import type { PaymentHistoryResponse } from '../../payment/api/payment'
+import { type PaymentHistoryResponse, yearQuery } from '../../payment/api/payment'
 
 export type Student = components['schemas']['Student']
 export type Person = components['schemas']['Person']
+export type SelfPayQuote = components['schemas']['SelfPayQuote']
+export type LedgerCheckoutResponse = components['schemas']['LedgerCheckoutResponse']
+export type OnlinePayment = components['schemas']['OnlinePayment']
 
 // apps.admissions.student.serializers.StudentStatusHistorySerializer —
 // hand-typed rather than generated: this action's response type isn't
@@ -109,7 +112,19 @@ export const studentApi = {
 
   // GET /students/me/payments/ — self-service only ("me" always resolves
   // to the logged-in user's own person; no id param). See MyPaymentsPage.
-  myPayments: () => request<PaymentHistoryResponse>('/students/me/payments/'),
+  myPayments: (year?: number) =>
+    request<PaymentHistoryResponse>(`/students/me/payments/${yearQuery(year)}`),
+
+  // Paying this month's fee online (apps.finance.payment.self_pay). The
+  // amount is decided by the server; nothing about it is sent from here.
+  payOnlineQuote: () => request<SelfPayQuote>('/students/me/payments/pay-online/'),
+  payOnlineStart: () =>
+    request<LedgerCheckoutResponse>('/students/me/payments/pay-online/', { method: 'POST' }),
+  payOnlineConfirm: (id: string, payload: Record<string, string>) =>
+    request<OnlinePayment>(`/students/me/payments/pay-online/${id}/confirm/`, {
+      method: 'POST',
+      body: JSON.stringify({ payload }),
+    }),
 
   changeStatus: (id: string, toStatus: string, reason: string) =>
     request<StatusChangeResult>(`/students/${id}/status/`, {
@@ -134,7 +149,7 @@ export const studentApi = {
   grantLoginAccess: (id: string, mobile?: string) =>
     request<{ user_id: string; login_id: string; created: boolean }>(
       `/students/${id}/login-access/`,
-      { method: 'POST', body: JSON.stringify(mobile ? { mobile } : {}) }
+      { method: 'POST', body: JSON.stringify(mobile ? { mobile } : {}) },
     ),
 
   // The profile-completion form (Prompt G) — distinct from profile()

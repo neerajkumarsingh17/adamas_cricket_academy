@@ -150,7 +150,9 @@ export function StudentProfilePage() {
                     key={t}
                     onClick={() => setTab(t)}
                     className={`border-b-2 px-3 py-2 text-sm font-medium capitalize ${
-                      tab === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-gray-500'
+                      tab === t
+                        ? 'border-brand-600 text-brand-700'
+                        : 'border-transparent text-gray-500'
                     }`}
                   >
                     {t}

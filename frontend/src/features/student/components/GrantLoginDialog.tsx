@@ -9,7 +9,13 @@ import { useGrantLoginAccess } from '../hooks/useStudents'
 // registration, before they had their own phone) — granting a login can
 // require a distinct number first, which is why this takes one instead
 // of being a single no-input button.
-export function GrantLoginDialog({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+export function GrantLoginDialog({
+  studentId,
+  onClose,
+}: {
+  studentId: string
+  onClose: () => void
+}) {
   const grantLogin = useGrantLoginAccess(studentId)
   const [mobile, setMobile] = useState('')
   const [result, setResult] = useState<{ login_id: string; created: boolean } | null>(null)
@@ -22,8 +28,8 @@ export function GrantLoginDialog({ studentId, onClose }: { studentId: string; on
         {result ? (
           <div className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
             {result.created ? 'Login created' : 'Login already existed'} for{' '}
-            <span className="font-medium">{result.login_id}</span>. The student can now sign in
-            with mobile OTP.
+            <span className="font-medium">{result.login_id}</span>. The student can now sign in with
+            mobile OTP.
           </div>
         ) : (
           <div className="space-y-3">
@@ -36,8 +42,8 @@ export function GrantLoginDialog({ studentId, onClose }: { studentId: string; on
               />
             </Field>
             <p className="text-xs text-gray-500">
-              Required if the student currently shares a mobile number with a guardian — OTP
-              login needs a number unique to them.
+              Required if the student currently shares a mobile number with a guardian — OTP login
+              needs a number unique to them.
             </p>
             {grantLogin.isError && (
               <p className="text-sm text-red-600">
@@ -56,9 +62,7 @@ export function GrantLoginDialog({ studentId, onClose }: { studentId: string; on
           {!result && (
             <Button
               disabled={grantLogin.isPending}
-              onClick={() =>
-                void grantLogin.mutateAsync(mobile || undefined).then(setResult)
-              }
+              onClick={() => void grantLogin.mutateAsync(mobile || undefined).then(setResult)}
             >
               Enable login
             </Button>

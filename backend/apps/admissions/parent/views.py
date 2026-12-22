@@ -96,9 +96,11 @@ class ParentChildPaymentsView(APIView):
         if not request.user.has_perm_for("payment", "view"):
             self.permission_denied(request)
         student = get_object_or_404(_own_children_queryset(request.user), pk=student_id)
-        from apps.finance.payment.services import payment_history
+        from apps.finance.payment.services import parse_year, payment_history
 
-        return Response(payment_history(student.person))
+        return Response(
+            payment_history(student.person, parse_year(request.query_params.get("year")))
+        )
 
 
 class ParentPortalSettingsView(APIView):

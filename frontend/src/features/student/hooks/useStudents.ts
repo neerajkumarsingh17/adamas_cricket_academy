@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchAllPages, useCursorList } from '../../../lib/pagination'
 import {
   masterApi,
@@ -9,7 +9,9 @@ import {
 } from '../api/student'
 
 export function useStudents(status?: string) {
-  return useCursorList(['students', status ?? 'all'], () => studentApi.list({ status }), { staleTime: 15_000 })
+  return useCursorList(['students', status ?? 'all'], () => studentApi.list({ status }), {
+    staleTime: 15_000,
+  })
 }
 
 /** Every student (all pages) — for pickers, which must offer everyone. */
@@ -29,11 +31,21 @@ export function useStudentProfile(id: string | undefined) {
   })
 }
 
-export function useMyPayments() {
+// One year at a time; the previous year's rows stay on screen while the
+// next year loads, so the list doesn't flash empty when switching.
+export function useMyPayments(year?: number) {
   return useQuery({
-    queryKey: ['students', 'me', 'payments'],
-    queryFn: studentApi.myPayments,
+    queryKey: ['students', 'me', 'payments', year ?? 'current'],
+    queryFn: () => studentApi.myPayments(year),
     staleTime: 15_000,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function usePayOnlineQuote() {
+  return useQuery({
+    queryKey: ['students', 'me', 'payments', 'pay-online'],
+    queryFn: studentApi.payOnlineQuote,
   })
 }
 

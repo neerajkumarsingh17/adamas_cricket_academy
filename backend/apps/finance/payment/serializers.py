@@ -166,3 +166,15 @@ class ConfirmCheckoutSerializer(serializers.Serializer):
 
     gateway_id = serializers.CharField(max_length=64)
     payload = serializers.DictField(child=serializers.CharField(max_length=512))
+
+
+class SelfPayQuoteSerializer(serializers.Serializer):
+    """GET /students/me/payments/pay-online/ — whether the student can pay
+    this month online, and how much (apps.finance.payment.self_pay.quote)."""
+
+    available = serializers.BooleanField()
+    reason = serializers.CharField(allow_blank=True)
+    billing_period = serializers.DateField()
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    payment_type_label = serializers.CharField(allow_null=True)
+    gateway_label = serializers.CharField(allow_null=True)

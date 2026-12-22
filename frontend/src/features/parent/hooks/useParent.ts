@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { parentApi } from '../api/parent'
 
 export function useMyChildren() {
@@ -13,11 +13,12 @@ export function useMyChild(id: string | undefined) {
   })
 }
 
-export function useChildPayments(id: string | undefined) {
+export function useChildPayments(id: string | undefined, year?: number) {
   return useQuery({
-    queryKey: ['parent', 'children', id, 'payments'],
-    queryFn: () => parentApi.childPayments(id as string),
+    queryKey: ['parent', 'children', id, 'payments', year ?? 'current'],
+    queryFn: () => parentApi.childPayments(id as string, year),
     enabled: !!id,
+    placeholderData: keepPreviousData,
   })
 }
 

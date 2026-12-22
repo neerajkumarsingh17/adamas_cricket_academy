@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { AsyncBoundary, RowSkeleton } from '../../../components/AsyncBoundary'
 import { Card } from '../../../components/Card'
 import { PageHeader } from '../../../components/PageHeader'
 import { PaymentHistoryPanel } from '../../payment/components/PaymentHistoryPanel'
+import { Can } from '../../../components/Can'
+import { PayOnlineAction } from '../components/PayOnlineAction'
 import { useMyPayments } from '../hooks/useStudents'
 
 // GET /students/me/payments/ — the self-service view AppShell.tsx's own
@@ -13,7 +16,8 @@ import { useMyPayments } from '../hooks/useStudents'
 // embedding this there would show the wrong person's payments the
 // moment staff opened it.
 export function MyPaymentsPage() {
-  const { data, isPending, isError, error, refetch } = useMyPayments()
+  const [year, setYear] = useState<number | undefined>()
+  const { data, isPending, isError, error, refetch, isPlaceholderData } = useMyPayments(year)
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
@@ -28,7 +32,20 @@ export function MyPaymentsPage() {
             onRetry={() => void refetch()}
             skeleton={<RowSkeleton rows={4} />}
           >
-            {(d) => <PaymentHistoryPanel data={d} />}
+            {(d) => (
+              <PaymentHistoryPanel
+                data={d}
+                onYearChange={setYear}
+                isLoadingYear={isPlaceholderData}
+                currentMonthAction={
+                  d.current_month?.status === 'due' ? (
+                    <Can module="payment_self" verb="add">
+                      <PayOnlineAction />
+                    </Can>
+                  ) : undefined
+                }
+              />
+            )}
           </AsyncBoundary>
         </Card>
       </div>

@@ -16,6 +16,16 @@ urlpatterns = [
         name="payment-gateway-webhook",
     ),
     path("payments/", views.PaymentListView.as_view(), name="payment-list"),
+    path(
+        "students/me/payments/pay-online/",
+        views.MyOnlinePaymentView.as_view(),
+        name="my-online-payment",
+    ),
+    path(
+        "students/me/payments/pay-online/<uuid:pk>/confirm/",
+        views.MyOnlinePaymentConfirmView.as_view(),
+        name="my-online-payment-confirm",
+    ),
     path("payments/record/", views.PaymentRecordView.as_view(), name="payment-record"),
     path("payments/current-fee/", views.CurrentFeeView.as_view(), name="payment-current-fee"),
     path("payments/<uuid:pk>/settle/", views.PaymentSettleView.as_view(), name="payment-settle"),

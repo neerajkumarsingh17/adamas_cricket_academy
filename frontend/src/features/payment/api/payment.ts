@@ -30,7 +30,15 @@ export interface PaymentHistoryResponse {
     status: 'paid' | 'due'
     payment: Payment | null
   } | null
+  /** The year `history` is for; the current year unless one was asked for. */
+  year: number
+  /** Years that have payments (always including the current year), newest first. */
+  years: number[]
   history: Payment[]
+}
+
+export function yearQuery(year?: number) {
+  return year ? `?year=${year}` : ''
 }
 
 export const paymentApi = {

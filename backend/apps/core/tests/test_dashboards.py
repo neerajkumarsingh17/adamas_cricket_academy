@@ -330,3 +330,27 @@ def test_full_response_round_trip_is_reasonably_fast():
     # Generous CI-safe ceiling — the 300ms budget from the brief is
     # verified separately against the full demo dataset (docs note).
     assert elapsed < 2.0, f"dashboard round trip took {elapsed:.2f}s"
+
+
+@pytest.mark.django_db
+def test_a_residential_students_attendance_shows_not_required():
+    user = _user_with_role("student", person=PersonFactory())
+    StudentFactory(person=user.person, residential=True)
+
+    payload = dashboards.build_dashboard(user)
+
+    attendance_tile = next(t for t in payload["tiles"] if t["key"] == "attendance")
+    assert attendance_tile["value"] == "Not required"
+
+
+@pytest.mark.django_db
+def test_a_parent_sees_not_required_for_a_residential_child():
+    user = _user_with_role("parent", person=PersonFactory())
+    guardian = GuardianFactory(person=user.person)
+    boarder = StudentFactory(residential=True)
+    StudentGuardianFactory(student=boarder, guardian=guardian)
+
+    payload = dashboards.build_dashboard(user)
+
+    table = next(c for c in payload["cards"] if c["key"] == "children_attendance")
+    assert table["items"][0]["attendance_this_month"] == "Not required"

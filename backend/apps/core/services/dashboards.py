@@ -694,7 +694,11 @@ def _student_dashboard(user: DashboardUser) -> dict:
         _tile(
             "attendance",
             "Attendance this month",
-            f"{month_pct}%" if month_pct is not None else "—",
+            "Not required"
+            if student.residential
+            else f"{month_pct}%"
+            if month_pct is not None
+            else "—",
         ),
     ]
 
@@ -834,7 +838,9 @@ def _parent_dashboard(user: DashboardUser) -> dict:
                     if c.id in enrollments_by_child
                     else "Not enrolled",
                     "attendance_this_month": (
-                        f"{month_pct_by_child[c.id]}%"
+                        "Not required"
+                        if c.residential
+                        else f"{month_pct_by_child[c.id]}%"
                         if month_pct_by_child[c.id] is not None
                         else "—"
                     ),

@@ -52,6 +52,10 @@ VERB_LETTERS = {
 # with a provisional row (Administration issues, Academy Head oversees,
 # Head Coach/Student/Parent view only), flagged there for Academy Head
 # sign-off the same way D-01/D-02/D-03 are, rather than left unbuildable.
+# Academy Head and Administration hold every action on every module by
+# default (VAEPX in their two columns, all scope) — the academy's call,
+# 2026-12-22. Narrow either one from the Roles & Permissions screen
+# (apps.iam.matrix) rather than here, unless the default itself changes.
 MATRIX: list[tuple[list[str], str]] = [
     # Split from a single bundled "enquiry, trial, admission" row: SOP
     # narrative and docs/02-api-spec.md ("POST /trials/registrations/{id}/
@@ -72,17 +76,17 @@ MATRIX: list[tuple[list[str], str]] = [
     # `enquiry` grant this bundled row also implies is inert: no candidate
     # is ever an `Enquiry.owner` (EnquiryViewSet.filter_to_own's "enquiries
     # this user is chasing"), so it never actually surfaces anything.
-    (["enquiry", "admission"], "VX VAEPX VAE VAE V VAE VA - - - - - V O - V"),
-    (["trial"], "VX VAEPX VAE VAE V VAEP VA - - - - - V - - V"),
-    (["idcard"], "VX VAX V VA - V - - - - - - - O O V"),
-    (["students"], "VX VAEPX VAE VAE V V V V V V V V V O O V"),
+    (["enquiry", "admission"], "VX VAEPX VAE VAEPX V VAE VA - - - - - V O - V"),
+    (["trial"], "VX VAEPX VAE VAEPX V VAEP VA - - - - - V - - V"),
+    (["idcard"], "VX VAEPX V VAEPX - V - - - - - - - O O V"),
+    (["students"], "VX VAEPX VAE VAEPX V V V V V V V V V O O V"),
     # Split from `students` on purpose (Prompt G): that module's own-scope
     # grant for Student/Parent is view-only, and several of its `edit`
     # actions (status changes, guardian management, login access) are
     # staff-only — widening `students`' own edit to cover student/parent
     # would have handed them those too. This module covers only the
     # profile-completion form itself.
-    (["student_profile"], "VX VAEPX VAE VAE V V V V V V V V V OE OE V"),
+    (["student_profile"], "VX VAEPX VAE VAEPX V V V V V V V V V OE OE V"),
     # `student` gained `A` here for the direct-admission feature's step
     # 2.1: once Administration enables portal access post-payment, the
     # candidate uploads their own admission documents themselves, the
@@ -90,12 +94,12 @@ MATRIX: list[tuple[list[str], str]] = [
     # apps.admissions.document.views._check_owner_scope's "admission"
     # branch, the object-level check that keeps this to their *own*
     # admission rather than opening self-service uploads generally.
-    (["documents"], "VX VAEPX VAE VAEP V - - - V - V - V OA OA V"),
+    (["documents"], "VX VAEPX VAE VAEPX V - - - V - V - V OA OA V"),
     # "training" dropped from this row's slug list — it was seeded
     # alongside `batch` from the start but no ViewSet has ever used
     # module="training" (confirmed by direct inspection); keeping it would
     # have implied a second real module that doesn't exist.
-    (["batch"], "VX VAEPX VAE VAE - VAEP VAE VAE V V V - V O O V"),
+    (["batch"], "VX VAEPX VAE VAEPX - VAEP VAE VAE V V V - V O O V"),
     # Split from `batch` on purpose: creating/editing/deleting the Batch
     # record itself (docs/05-build-sequence.md's later batch-management
     # prompt) needs a narrower role set than enrolling/transferring
@@ -106,7 +110,7 @@ MATRIX: list[tuple[list[str], str]] = [
     # needed. Everyone else keeps `V` for matrix completeness even though
     # no endpoint checks batch_admin:view yet, same as any other
     # not-yet-bold row in docs/03-rbac.md.
-    (["batch_admin"], "V VAEX V VAE - VAE V V V V V - V - - V"),
+    (["batch_admin"], "V VAEPX V VAEPX - VAE V V V V V - V - - V"),
     # Split from the bundled row above, same reasoning as `trial`'s own
     # split (comment further up): approving an AttendanceCorrection was
     # originally "Head Coach only" (SOP §70) — since extended to
@@ -119,8 +123,8 @@ MATRIX: list[tuple[list[str], str]] = [
     # AttendanceCorrectionViewSet/BatchReportViewSet's filter_to_own.
     # Administration/Academy Head/Head Coach/Sports Ops/S&C are unaffected
     # (still `all` scope).
-    (["attendance"], "VX VAEPX VAE VAEP - VAEP OAE VAE V V V - V O O V"),
-    (["fees"], "VX VAEPX V VAE VAEPX - - - - - V V - O O V"),
+    (["attendance"], "VX VAEPX VAE VAEPX - VAEP OAE VAE V V V - V O O V"),
+    (["fees"], "VX VAEPX V VAEPX VAEPX - - - - - V V - O O V"),
     # New for the fee-first direct-admission wizard: verifying a recorded
     # payment (Prompt D's /admissions/{id}/verify-payment/) is its own
     # module+verb rather than riding on `admission`/edit the way the old
@@ -133,21 +137,28 @@ MATRIX: list[tuple[list[str], str]] = [
     # ledger's portal view (GET /students/me/payments,
     # /parents/me/children/{id}/payments/) — record/settle stay
     # Administration+Accounts only, same as before.
-    (["payment"], "V V - VAEP VAEP - - - - - - - - O O V"),
-    (["performance"], "VX VAEPX VAE V - VAEP VAE VAE V V - - V O O V"),
-    (["coach_evaluation"], "VX VAEPX VAE V - VAE O - - - - - - - - V"),
-    (["medical"], "V V - - - V - V VAEPX VAE V - - O O -"),
-    (["competition"], "VX VAEPX VAE VAE - VAEP VAE V V V - - VX O O V"),
-    (["athlete"], "VX VAEPX V - - VAE V V V - - - VAEPX O O V"),
-    (["scouting"], "VX VAEPX V - - V - - - - - - VAEPX - - V"),
-    (["commercial"], "VAEPX VAEPX - - VX - - - - - - - VAE - - -"),
-    (["residential", "transport"], "VX VAEPX VAE VAE V - - - V - VAEP VAEP - O O V"),
-    (["equipment", "facility"], "VX VAEPX VAEP VAE V VAE VA VAE - - VA VA - - - V"),
-    (["communication"], "VAEPX VAEPX VAE VAE VA VAE VA - VA - VA VA VAE O O V"),
-    (["grievance"], "VAEPX VAEPX VAEP VAE V VAEP VA VA VA VA VAE VA V OA OA V"),
-    (["reporting"], "VX VX VX VX VX VX V V V V V V VX - - VX"),
-    (["iam"], "V VP - - - - - - - - - - - - - VAEPX"),
-    (["audit"], "VX VX - - V - - - - - - - - - - VX"),
+    (["payment"], "V VAEPX - VAEPX VAEP - - - - - - - - O O V"),
+    # A student paying their own monthly fee online from My payments
+    # (apps.finance.payment.self_pay) — its own row, not `payment`:
+    # `payment:add` is the staff desk's "record any person's payment, any
+    # amount", which a student must never hold. Student `OA` = see the
+    # amount due and pay it, for themselves only. Academy Head and
+    # Administration VAEPX like every row; IT Admin view as usual.
+    (["payment_self"], "- VAEPX - VAEPX - - - - - - - - - OA - V"),
+    (["performance"], "VX VAEPX VAE VAEPX - VAEP VAE VAE V V - - V O O V"),
+    (["coach_evaluation"], "VX VAEPX VAE VAEPX - VAE O - - - - - - - - V"),
+    (["medical"], "V VAEPX - VAEPX - V - V VAEPX VAE V - - O O -"),
+    (["competition"], "VX VAEPX VAE VAEPX - VAEP VAE V V V - - VX O O V"),
+    (["athlete"], "VX VAEPX V VAEPX - VAE V V V - - - VAEPX O O V"),
+    (["scouting"], "VX VAEPX V VAEPX - V - - - - - - VAEPX - - V"),
+    (["commercial"], "VAEPX VAEPX - VAEPX VX - - - - - - - VAE - - -"),
+    (["residential", "transport"], "VX VAEPX VAE VAEPX V - - - V - VAEP VAEP - O O V"),
+    (["equipment", "facility"], "VX VAEPX VAEP VAEPX V VAE VA VAE - - VA VA - - - V"),
+    (["communication"], "VAEPX VAEPX VAE VAEPX VA VAE VA - VA - VA VA VAE O O V"),
+    (["grievance"], "VAEPX VAEPX VAEP VAEPX V VAEP VA VA VA VA VAE VA V OA OA V"),
+    (["reporting"], "VX VAEPX VX VAEPX VX VX V V V V V V VX - - VX"),
+    (["iam"], "V VAEPX - VAEPX - - - - - - - - - - - VAEPX"),
+    (["audit"], "VX VAEPX - VAEPX V - - - - - - - - - - VX"),
 ]
 
 
@@ -158,7 +169,7 @@ MATRIX: list[tuple[list[str], str]] = [
 # ground-side trial sheet (docs/05-build-sequence.md T-506), IT Admin per
 # its usual view-everywhere role. `idcard`: whoever can issue also prints.
 PRINT_ROLES: dict[str, frozenset[str]] = {
-    "trial": frozenset({"administration", "head_coach", "coach", "it_admin"}),
+    "trial": frozenset({"administration", "academy_head", "head_coach", "coach", "it_admin"}),
     "idcard": frozenset({"administration", "academy_head", "it_admin"}),
 }
 

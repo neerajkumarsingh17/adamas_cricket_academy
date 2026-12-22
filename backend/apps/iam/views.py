@@ -1,6 +1,8 @@
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework import status
+from rest_framework.decorators import action
+from rest_framework.exceptions import AuthenticationFailed, NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,13 +13,16 @@ from apps.core.views import ModuleScopedViewSet
 from apps.people.serializers import PersonSerializer
 from apps.people.services import normalize_mobile_e164
 
-from .models import Role, User
+from . import matrix
+from .models import Role, RolePermission, User
 from .serializers import (
     LoginSerializer,
     MeSerializer,
     OTPRequestResponseSerializer,
     OTPRequestSerializer,
     OTPVerifySerializer,
+    PermissionMatrixSerializer,
+    RolePermissionSerializer,
     RoleSerializer,
     TokenPairSerializer,
 )
@@ -89,6 +94,46 @@ class RoleViewSet(ModuleScopedViewSet):
     serializer_class = RoleSerializer
     queryset = Role.objects.all()
     http_method_names = ["get", "head", "options"]
+
+
+class RolePermissionViewSet(ModuleScopedViewSet):
+    """The Roles & Permissions screen (apps.iam.matrix).
+
+    GET    /iam/role-permissions/matrix/  the whole grid   iam:view
+    POST   /iam/role-permissions/         tick a cell      iam:add
+    DELETE /iam/role-permissions/{id}/    untick a cell    iam:edit
+
+    No plain list/retrieve: the grid is read whole through `matrix`.
+    """
+
+    module = "iam"
+    serializer_class = RolePermissionSerializer
+    queryset = RolePermission.objects.select_related("role", "permission")
+    http_method_names = ["get", "post", "delete", "head", "options"]
+
+    @extend_schema(exclude=True)
+    def list(self, request, *args, **kwargs):
+        raise NotFound()
+
+    @extend_schema(exclude=True)
+    def retrieve(self, request, *args, **kwargs):
+        raise NotFound()
+
+    @extend_schema(responses=PermissionMatrixSerializer)
+    @action(detail=False, methods=["get"], verb="view")
+    def matrix(self, request):
+        return Response(PermissionMatrixSerializer(matrix.matrix_for(request.user)).data)
+
+    @extend_schema(request=RolePermissionSerializer, responses={201: RolePermissionSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = RolePermissionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        row = matrix.grant(request.user, **serializer.validated_data)
+        return Response(RolePermissionSerializer(row).data, status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, *args, **kwargs):
+        matrix.revoke(request.user, self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MeView(APIView):

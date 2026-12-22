@@ -20,7 +20,9 @@ export function ParentChildrenPage() {
           onRetry={() => void refetch()}
           skeleton={<RowSkeleton rows={2} />}
           isEmpty={(d) => d.length === 0}
-          empty={<DefaultEmptyState message="No children linked to your account yet — contact the academy office." />}
+          empty={
+            <DefaultEmptyState message="No children linked to your account yet — contact the academy office." />
+          }
         >
           {(children) => (
             <div className="space-y-2">
@@ -34,7 +36,9 @@ export function ParentChildrenPage() {
                     <p className="font-medium text-gray-900">
                       {child.person.first_name} {child.person.last_name}
                     </p>
-                    <p className="text-xs text-gray-500">{child.student_code} · {child.programme_name}</p>
+                    <p className="text-xs text-gray-500">
+                      {child.student_code} · {child.programme_name}
+                    </p>
                   </div>
                   <Pill label={child.status} />
                 </Link>

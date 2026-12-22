@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AsyncBoundary, DefaultEmptyState, RowSkeleton } from '../../../components/AsyncBoundary'
 import { Button } from '../../../components/Button'
@@ -10,7 +11,8 @@ import { PaymentHistoryPanel } from '../../payment/components/PaymentHistoryPane
 import { useChildPayments, useMyChild } from '../hooks/useParent'
 
 function ChildPaymentsPanel({ studentId }: { studentId: string }) {
-  const { data, isPending, isError, error, refetch } = useChildPayments(studentId)
+  const [year, setYear] = useState<number | undefined>()
+  const { data, isPending, isError, error, refetch, isPlaceholderData } = useChildPayments(studentId, year)
   return (
     <AsyncBoundary
       isPending={isPending}
@@ -20,7 +22,7 @@ function ChildPaymentsPanel({ studentId }: { studentId: string }) {
       onRetry={() => void refetch()}
       skeleton={<RowSkeleton rows={3} />}
     >
-      {(d) => <PaymentHistoryPanel data={d} />}
+      {(d) => <PaymentHistoryPanel data={d} onYearChange={setYear} isLoadingYear={isPlaceholderData} />}
     </AsyncBoundary>
   )
 }

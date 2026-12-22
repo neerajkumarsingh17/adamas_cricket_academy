@@ -20,7 +20,10 @@ function usePersonSearch(name: string, dob: string, mobile: string) {
       return
     }
     const timeout = setTimeout(() => {
-      void enquiryApi.searchDuplicates(name, dob, mobile).then(setMatches).catch(() => setMatches(null))
+      void enquiryApi
+        .searchDuplicates(name, dob, mobile)
+        .then(setMatches)
+        .catch(() => setMatches(null))
     }, 400)
     return () => clearTimeout(timeout)
   }, [name, dob, mobile])
@@ -59,9 +62,7 @@ export function LinkGuardianDialog({
   const results = matches ? [...matches.exact, ...matches.fuzzy] : []
 
   const canSubmit =
-    mode === 'search'
-      ? !!selectedPersonId
-      : !!(firstName && lastName && dob && mobile)
+    mode === 'search' ? !!selectedPersonId : !!(firstName && lastName && dob && mobile)
 
   function submit() {
     const shared = {
@@ -191,7 +192,11 @@ export function LinkGuardianDialog({
                   />
                 </Field>
                 <Field label="Gender">
-                  <select className={inputClass} value={gender} onChange={(e) => setGender(e.target.value)}>
+                  <select
+                    className={inputClass}
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                  >
                     <option value="F">Female</option>
                     <option value="M">Male</option>
                     <option value="O">Other</option>
@@ -200,10 +205,18 @@ export function LinkGuardianDialog({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Mobile">
-                  <input className={inputClass} value={mobile} onChange={(e) => setMobile(e.target.value)} />
+                  <input
+                    className={inputClass}
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value)}
+                  />
                 </Field>
                 <Field label="Email (optional)">
-                  <input className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <input
+                    className={inputClass}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
                 </Field>
               </div>
             </>
@@ -226,7 +239,11 @@ export function LinkGuardianDialog({
           </div>
 
           <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={isPrimary} onChange={(e) => setIsPrimary(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={isPrimary}
+              onChange={(e) => setIsPrimary(e.target.checked)}
+            />
             Primary guardian
           </label>
           <label className="flex items-center gap-2 text-sm text-gray-700">

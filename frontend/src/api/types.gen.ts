@@ -1841,6 +1841,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iam/role-permissions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The Roles & Permissions screen (apps.iam.matrix).
+         *
+         *     GET    /iam/role-permissions/matrix/  the whole grid   iam:view
+         *     POST   /iam/role-permissions/         tick a cell      iam:add
+         *     DELETE /iam/role-permissions/{id}/    untick a cell    iam:edit
+         *
+         *     No plain list/retrieve: the grid is read whole through `matrix`.
+         */
+        post: operations["v1_iam_role_permissions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/role-permissions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description The Roles & Permissions screen (apps.iam.matrix).
+         *
+         *     GET    /iam/role-permissions/matrix/  the whole grid   iam:view
+         *     POST   /iam/role-permissions/         tick a cell      iam:add
+         *     DELETE /iam/role-permissions/{id}/    untick a cell    iam:edit
+         *
+         *     No plain list/retrieve: the grid is read whole through `matrix`.
+         */
+        delete: operations["v1_iam_role_permissions_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iam/role-permissions/matrix/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The Roles & Permissions screen (apps.iam.matrix).
+         *
+         *     GET    /iam/role-permissions/matrix/  the whole grid   iam:view
+         *     POST   /iam/role-permissions/         tick a cell      iam:add
+         *     DELETE /iam/role-permissions/{id}/    untick a cell    iam:edit
+         *
+         *     No plain list/retrieve: the grid is read whole through `matrix`.
+         */
+        get: operations["v1_iam_role_permissions_matrix_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iam/roles/": {
         parameters: {
             query?: never;
@@ -3986,6 +4061,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/me/payments/pay-online/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A student paying their own monthly fee online (apps.finance.payment.
+         *     self_pay). Always for `request.user.person`, never a person or amount
+         *     from the request.
+         *
+         *     GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
+         *     POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+         */
+        get: operations["v1_students_me_payments_pay_online_retrieve"];
+        put?: never;
+        /**
+         * @description A student paying their own monthly fee online (apps.finance.payment.
+         *     self_pay). Always for `request.user.person`, never a person or amount
+         *     from the request.
+         *
+         *     GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
+         *     POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+         */
+        post: operations["v1_students_me_payments_pay_online_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/me/payments/pay-online/{id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST /students/me/payments/pay-online/{id}/confirm/ — the checkout
+         *     window's success report; records the month and issues the invoice.
+         *     payment_self:add, and only for the user's own checkout.
+         */
+        post: operations["v1_students_me_payments_pay_online_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/re-admission/": {
         parameters: {
             query?: never;
@@ -5061,6 +5189,40 @@ export interface components {
             login_id: string;
             password: string;
         };
+        MatrixCell: {
+            /** Format: uuid */
+            role: string;
+            /** Format: uuid */
+            permission: string;
+        };
+        MatrixGrant: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            role: string;
+            /** Format: uuid */
+            permission: string;
+            scope: components["schemas"]["ScopeEnum"];
+        };
+        MatrixModule: {
+            module: string;
+            name: string;
+            permissions: components["schemas"]["MatrixPermission"][];
+        };
+        MatrixPermission: {
+            /** Format: uuid */
+            id: string;
+            verb: string;
+            verb_label: string;
+            code: string;
+        };
+        MatrixRole: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            description: string;
+        };
         Me: {
             id: string;
             login_id: string;
@@ -5961,6 +6123,15 @@ export interface components {
             display_order?: number;
             is_active?: boolean;
         };
+        /** @description GET /iam/role-permissions/matrix/ response shape. */
+        PermissionMatrix: {
+            roles: components["schemas"]["MatrixRole"][];
+            modules: components["schemas"]["MatrixModule"][];
+            grants: components["schemas"]["MatrixGrant"][];
+            locked: components["schemas"]["MatrixCell"][];
+            can_add: boolean;
+            can_edit: boolean;
+        };
         PermissionSummary: {
             module: string;
             verb: string;
@@ -6087,6 +6258,19 @@ export interface components {
             description?: string;
             is_system?: boolean;
         };
+        /**
+         * @description One ticked cell of the grid. `scope` is decided by the server
+         *     (apps.iam.matrix.grant), never sent by the client.
+         */
+        RolePermission: {
+            /** Format: uuid */
+            readonly id: string;
+            /** Format: uuid */
+            role: string;
+            /** Format: uuid */
+            permission: string;
+            readonly scope: components["schemas"]["ScopeEnum"];
+        };
         RoleSummary: {
             code: string;
             name: string;
@@ -6111,6 +6295,12 @@ export interface components {
             session_id: string;
             students: components["schemas"]["RosterEntry"][];
         };
+        /**
+         * @description * `all` - All
+         *     * `own` - Own
+         * @enum {string}
+         */
+        ScopeEnum: "all" | "own";
         Season: {
             /** Format: uuid */
             readonly id: string;
@@ -6123,6 +6313,20 @@ export interface components {
             /** Format: date */
             age_cutoff_date?: string | null;
             is_active?: boolean;
+        };
+        /**
+         * @description GET /students/me/payments/pay-online/ — whether the student can pay
+         *     this month online, and how much (apps.finance.payment.self_pay.quote).
+         */
+        SelfPayQuote: {
+            available: boolean;
+            reason: string;
+            /** Format: date */
+            billing_period: string;
+            /** Format: decimal */
+            amount: string | null;
+            payment_type_label: string | null;
+            gateway_label: string | null;
         };
         /**
          * @description * `enquiry` - Enquiry
@@ -8793,6 +8997,71 @@ export interface operations {
             };
         };
     };
+    v1_iam_role_permissions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePermission"];
+                "application/x-www-form-urlencoded": components["schemas"]["RolePermission"];
+                "multipart/form-data": components["schemas"]["RolePermission"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePermission"];
+                };
+            };
+        };
+    };
+    v1_iam_role_permissions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this role permission. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_iam_role_permissions_matrix_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionMatrix"];
+                };
+            };
+        };
+    };
     v1_iam_roles_list: {
         parameters: {
             query?: {
@@ -10903,6 +11172,71 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    v1_students_me_payments_pay_online_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfPayQuote"];
+                };
+            };
+        };
+    };
+    v1_students_me_payments_pay_online_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerCheckoutResponse"];
+                };
+            };
+        };
+    };
+    v1_students_me_payments_pay_online_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlinePaymentPayload"];
+                "application/x-www-form-urlencoded": components["schemas"]["OnlinePaymentPayload"];
+                "multipart/form-data": components["schemas"]["OnlinePaymentPayload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayment"];
+                };
             };
         };
     };

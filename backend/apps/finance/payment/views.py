@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import generics, serializers
 from rest_framework.decorators import action
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,7 +17,7 @@ from apps.core.views import ModuleScopedViewSet
 from apps.iam.models import User
 from apps.people.models import Person, StudentGuardian
 
-from . import online, services
+from . import online, self_pay, services
 from .filters import PaymentFilter
 from .gateways import GATEWAYS, online_enabled
 from .models import OnlinePayment, OnlinePaymentStatus, Payment, PaymentLedgerStatus
@@ -29,6 +29,7 @@ from .serializers import (
     OnlinePaymentSerializer,
     PaymentSerializer,
     RecordPaymentSerializer,
+    SelfPayQuoteSerializer,
 )
 
 
@@ -165,51 +166,8 @@ class CurrentFeeView(APIView):
             self.permission_denied(request)
 
         person_id = request.query_params.get("person")
-        if not person_id:
-            return Response(CurrentFeeSerializer({"amount": None}).data)
-
-        from apps.academics.batch.models import BatchEnrollment
-        from apps.admissions.student.models import Student, StudentStatus
-
-        student = (
-            Student.objects.filter(person_id=person_id, status=StudentStatus.ACTIVE)
-            .order_by("-admission_date")
-            .first()
-        )
-        if student is None:
-            return Response(CurrentFeeSerializer({"amount": None}).data)
-
-        # The fee chart first (core.FeeStructure): programme from the
-        # student (residential can change after admission), package and
-        # country from the admission desk's intake form.
-        from apps.admissions.admission.models import AdmissionIntake
-        from apps.core.services.fees import fee_structure_for
-
-        intake = AdmissionIntake.objects.filter(admission_id=student.admission_id).first()
-        if intake is not None:
-            row = fee_structure_for(
-                residential=student.residential,
-                days_per_week=intake.days_per_week,
-                student_origin=intake.student_origin,
-                branch=intake.branch,
-            )
-            if row is not None:
-                return Response(CurrentFeeSerializer({"amount": row.monthly_fee}).data)
-
-        # No price in the chart for this seat — the batch's own fee.
-        enrollment = (
-            BatchEnrollment.objects.filter(student=student, is_active=True)
-            .select_related("batch")
-            .first()
-        )
-        if enrollment is None:
-            return Response(CurrentFeeSerializer({"amount": None}).data)
-
-        amount = (
-            enrollment.batch.residential_monthly_fee
-            if student.residential
-            else enrollment.batch.monthly_fee
-        )
+        person = Person.objects.filter(pk=person_id).first() if person_id else None
+        amount = self_pay.monthly_fee_for(person) if person else None
         return Response(CurrentFeeSerializer({"amount": amount}).data)
 
 
@@ -397,6 +355,54 @@ class OnlinePaymentViewSet(ModuleScopedViewSet):
         attempt = self.get_object()
         online.cancel_link(attempt)
         return self._attempt_response(attempt)
+
+
+def _require_self_pay(request, verb: str) -> None:
+    if not request.user.has_perm_for("payment_self", verb):
+        raise PermissionDenied()
+
+
+class MyOnlinePaymentView(APIView):
+    """A student paying their own monthly fee online (apps.finance.payment.
+    self_pay). Always for `request.user.person`, never a person or amount
+    from the request.
+
+    GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
+    POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=SelfPayQuoteSerializer)
+    def get(self, request):
+        _require_self_pay(request, "view")
+        return Response(SelfPayQuoteSerializer(self_pay.quote(request.user.person)).data)
+
+    @extend_schema(request=None, responses=LedgerCheckoutResponseSerializer)
+    def post(self, request):
+        _require_self_pay(request, "add")
+        if request.user.person is None:
+            raise PermissionDenied()
+        attempt, checkout = self_pay.start(request.user.person, user=request.user)
+        return Response(
+            {"checkout": checkout, "online_payment": OnlinePaymentSerializer(attempt).data}
+        )
+
+
+class MyOnlinePaymentConfirmView(APIView):
+    """POST /students/me/payments/pay-online/{id}/confirm/ — the checkout
+    window's success report; records the month and issues the invoice.
+    payment_self:add, and only for the user's own checkout."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=OnlinePaymentPayloadSerializer, responses=OnlinePaymentSerializer)
+    def post(self, request, pk):
+        _require_self_pay(request, "add")
+        serializer = OnlinePaymentPayloadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempt = self_pay.confirm(request.user.person, pk, serializer.validated_data["payload"])
+        return Response(OnlinePaymentSerializer(attempt).data)
 
 
 class PaymentGatewayWebhookView(APIView):

@@ -209,3 +209,20 @@ def test_the_monthly_fee_falls_back_to_the_batch_without_a_chart_price(seeded_ro
     )
 
     assert response.data["amount"] == "4000.00"
+
+
+@pytest.mark.django_db
+def test_the_admission_quotes_its_own_branchs_admission_fee(seeded_roles):
+    from apps.admissions.admission.tests.factories import AdmissionIntakeFactory
+
+    FeeHeadFactory(code="registration", label="Admission Fee", is_mandatory=True)
+    branch = BranchFactory(code="BLG")
+    FeeStructureFactory(days_per_week=3, admission_fee="5000", monthly_fee="2500")
+    FeeStructureFactory(branch=branch, days_per_week=3, admission_fee="4000", monthly_fee="2000")
+    intake = AdmissionIntakeFactory(days_per_week=3, branch=branch)
+
+    response = _client("administration").get(f"/api/v1/admissions/{intake.admission_id}/")
+
+    quote = response.data["fee_quote"]
+    assert quote["admission_fee"] == "4000.00"
+    assert quote["monthly_fee"] == "2000.00"

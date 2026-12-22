@@ -38,6 +38,16 @@ STAFF_USERS = [
     ("debashish.roy@adamascricket.in", "Debashish", "Roy", Gender.MALE, "head_coach"),
     ("rakesh.nandi@adamascricket.in", "Rakesh", "Nandi", Gender.MALE, "coach"),
     ("anirban.basu@adamascricket.in", "Anirban", "Basu", Gender.MALE, "academy_head"),
+    # Test logins so the Roles & Permissions screen can be checked as
+    # these two roles — no real person holds either yet.
+    (
+        "test.academymgmt@adamascricket.in",
+        "Test",
+        "Academy Management",
+        Gender.MALE,
+        "academy_management",
+    ),
+    ("test.itadmin@adamascricket.in", "Test", "IT Admin", Gender.MALE, "it_admin"),
 ]
 
 # docs/01-data-model.md's Staff.staff_type choices don't distinguish
@@ -48,6 +58,8 @@ STAFF_USERS = [
 ROLE_TO_STAFF_TYPE = {
     "administration": StaffType.ADMIN,
     "academy_head": StaffType.ADMIN,
+    "academy_management": StaffType.ADMIN,
+    "it_admin": StaffType.ADMIN,
     "head_coach": StaffType.COACH,
     "coach": StaffType.COACH,
 }

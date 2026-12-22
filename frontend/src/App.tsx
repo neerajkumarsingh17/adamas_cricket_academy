@@ -30,6 +30,7 @@ import { ParentChildrenPage } from './features/parent/pages/ParentChildrenPage'
 import { PaymentsPage } from './features/payment/pages/PaymentsPage'
 import { StudentListPage } from './features/student/pages/StudentListPage'
 import { MyPaymentsPage } from './features/student/pages/MyPaymentsPage'
+import { RolesPermissionsPage } from './features/iam/pages/RolesPermissionsPage'
 import { ProfileCompletion } from './features/student/pages/ProfileCompletion'
 import { StudentProfilePage } from './features/student/pages/StudentProfilePage'
 import { TrialAssessmentPage } from './features/trial/pages/TrialAssessmentPage'
@@ -96,6 +97,8 @@ function App() {
 
               <Route path="/parent/children" element={<ParentChildrenPage />} />
               <Route path="/parent/children/:id" element={<ParentChildDetailPage />} />
+
+              <Route path="/roles-permissions" element={<RolesPermissionsPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

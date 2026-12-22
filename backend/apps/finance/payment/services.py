@@ -5,6 +5,7 @@ models.Payment's docstring for the two-stage confirmation/invoice design.
 import datetime
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -162,9 +163,17 @@ def is_current_month_paid(person) -> bool:
     return _current_month_recurring_payment(person) is not None
 
 
-def payment_history(person) -> dict:
+def payment_history(person, year: int | None = None) -> dict:
     """GET .../payments — spec §5: "the current month's status... shown
-    first" plus "a complete month-by-month history of all periods."
+    first" plus a month-by-month history, one year at a time.
+
+    `year` defaults to the current year, so only that year loads at
+    first; `years` lists every year this person has payments in (plus the
+    current year) for the year picker. A payment belongs to the year of
+    the month it pays for (`billing_period`), so December's fee paid in
+    January stays under December's year; one-off payments with no month go
+    by `payment_date`.
+
     `current_month` only ever reports "paid" or "due": the current month,
     by definition, can't yet be "overdue" — that label only makes sense
     for a *past* recurring month still sitting unpaid, which `history`
@@ -172,11 +181,22 @@ def payment_history(person) -> dict:
     this function inventing a specific day-of-month cutoff the spec never
     states.
     """
+    from django.db.models.functions import Coalesce, ExtractYear
+
     from .serializers import PaymentSerializer
 
     today = datetime.date.today()
     current_period = today.replace(day=1)
-    qs = Payment.objects.filter(person=person).order_by("-payment_date", "-created_at")
+    year = year or today.year
+    qs = Payment.objects.filter(person=person).annotate(
+        period_year=ExtractYear(Coalesce("billing_period", "payment_date"))
+    )
+    years = sorted(
+        set(qs.values_list("period_year", flat=True).distinct()) | {today.year}, reverse=True
+    )
+    history = qs.filter(period_year=year).order_by(
+        F("billing_period").desc(nulls_last=True), "-payment_date", "-created_at"
+    )
     current_month_payment = _current_month_recurring_payment(person)
 
     return {
@@ -187,5 +207,14 @@ def payment_history(person) -> dict:
             if current_month_payment
             else None,
         },
-        "history": PaymentSerializer(qs, many=True).data,
+        "year": year,
+        "years": years,
+        "history": PaymentSerializer(history, many=True).data,
     }
+
+
+def parse_year(raw: str | None) -> int | None:
+    """?year= from the request: a 4-digit year, or None for the default."""
+    if raw and raw.isdigit() and len(raw) == 4:
+        return int(raw)
+    return None

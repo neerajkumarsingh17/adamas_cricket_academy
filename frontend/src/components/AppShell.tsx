@@ -82,6 +82,13 @@ const NAV_ITEMS: {
   // Mark/report/corrections are reached from inside a batch, the way
   // every document action hangs off /documents — one entry, not four.
   { to: '/batches', label: 'Batches', module: 'batch', verb: 'view', selfServiceHidden: true },
+  {
+    to: '/roles-permissions',
+    label: 'Roles',
+    module: 'iam',
+    verb: 'view',
+    selfServiceHidden: true,
+  },
 ]
 
 function linkClass({ isActive }: { isActive: boolean }) {

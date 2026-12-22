@@ -4,7 +4,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from apps.people.serializers import PersonSerializer
 
-from .models import Role
+from .models import Permission, Role, RolePermission, Scope
 
 
 class LoginSerializer(TokenObtainPairSerializer):
@@ -75,3 +75,62 @@ class MeSerializer(serializers.Serializer):
     person = PersonSerializer(allow_null=True)
     roles = RoleSummarySerializer(many=True)
     permissions = PermissionSummarySerializer(many=True)
+
+
+# --- Roles & Permissions screen (apps.iam.matrix) --- #
+
+
+class RolePermissionSerializer(serializers.ModelSerializer):
+    """One ticked cell of the grid. `scope` is decided by the server
+    (apps.iam.matrix.grant), never sent by the client."""
+
+    role = serializers.PrimaryKeyRelatedField(queryset=Role.objects.all())
+    permission = serializers.PrimaryKeyRelatedField(queryset=Permission.objects.all())
+
+    class Meta:
+        model = RolePermission
+        fields = ["id", "role", "permission", "scope"]
+        read_only_fields = ["scope"]
+
+
+class MatrixRoleSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+    description = serializers.CharField()
+
+
+class MatrixPermissionSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    verb = serializers.CharField()
+    verb_label = serializers.CharField()
+    code = serializers.CharField()
+
+
+class MatrixModuleSerializer(serializers.Serializer):
+    module = serializers.CharField()
+    name = serializers.CharField()
+    permissions = MatrixPermissionSerializer(many=True)
+
+
+class MatrixGrantSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    role = serializers.UUIDField()
+    permission = serializers.UUIDField()
+    scope = serializers.ChoiceField(choices=Scope.choices)
+
+
+class MatrixCellSerializer(serializers.Serializer):
+    role = serializers.UUIDField()
+    permission = serializers.UUIDField()
+
+
+class PermissionMatrixSerializer(serializers.Serializer):
+    """GET /iam/role-permissions/matrix/ response shape."""
+
+    roles = MatrixRoleSerializer(many=True)
+    modules = MatrixModuleSerializer(many=True)
+    grants = MatrixGrantSerializer(many=True)
+    locked = MatrixCellSerializer(many=True)
+    can_add = serializers.BooleanField()
+    can_edit = serializers.BooleanField()

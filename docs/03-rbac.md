@@ -11,33 +11,49 @@ may already view.
 
 ## Matrix
 
+This table is the **default**, loaded by `seed_roles`. **Academy Head** and **Administration**
+hold every action (`VAEPX`, all records) on every module by default. Once seeded, a user with
+`iam` add/edit can tick or untick any cell from the **Roles & Permissions** screen
+(`/roles-permissions`, `GET /iam/role-permissions/matrix/`, `POST /iam/role-permissions/`,
+`DELETE /iam/role-permissions/{id}/`). Rules for that screen:
+
+- A newly ticked cell gets "own records only" if that role already sees only its own records in
+  that module (Student, Parent, Coach on attendance); otherwise "all records".
+- Academy Head and Administration (and IT Admin) can change every cell, including their own
+  role's. The one refusal: unticking `iam` view, add or edit from the **last** role that holds it,
+  so the screen is never left with nobody able to manage it. Those cells show as locked.
+- Every change is in the audit trail (`RolePermission` is audited).
+- Re-running `seed_roles` puts back any default grant that was unticked. It does not remove extra
+  grants ticked from the screen.
+
 | Module group | Slug(s) | Acad.Mgmt | Acad.Head | SportsOps | Admin | Accounts | HeadCoach | Coach | S&C | Medical | Physio | Hostel | Transport | AthleteMgmt | Student | Parent | ITAdmin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Enquiry / Admission**² | `enquiry, admission` | VX | VAEPX | VAE | VAE | V | VAE | VA | - | - | - | - | - | V | - | - | V |
-| **Trial**² | `trial` | VX | VAEPX | VAE | VAE | V | **VAEP** | VA | - | - | - | - | - | V | - | - | V |
-| **ID Card**¹ | `idcard` | VX | VAX | V | VA | - | V | - | - | - | - | - | - | - | O | O | V |
-| **Student Master Profile** | `students` | VX | VAEPX | VAE | VAE | V | V | V | V | V | V | V | V | V | O | O | V |
-| Student profile completion⁴ | `student_profile` | VX | VAEPX | VAE | VAE | V | V | V | V | V | V | V | V | V | OE | OE | V |
-| **Documents** | `documents` | VX | VAEPX | VAE | VAEP | V | - | - | - | V | - | V | - | V | O | OA | V |
-| Batch / Training | `batch` | VX | VAEPX | VAE | VAE | - | VAEP | VAE | VAE | V | V | V | - | V | O | O | V |
-| Batch management⁵ | `batch_admin` | V | VAEX | V | VAE | - | VAE | V | V | V | V | V | - | V | - | - | V |
-| Attendance⁴ | `attendance` | VX | VAEPX | VAE | VAEP | - | VAEP | **OAE** | VAE | V | V | V | - | V | O | O | V |
-| Fees / Payments / Discounts | `fees` | VX | VAEPX | V | VAE | VAEPX | - | - | - | - | - | V | V | - | O | O | V |
-| Direct-admission payment verification / unified ledger³ | `payment` | V | V | - | VAEP | VAEP | - | - | - | - | - | - | - | - | O | O | V |
-| Performance & IDP | `performance` | VX | VAEPX | VAE | V | - | VAEP | VAE | VAE | V | V | - | - | V | O | O | V |
-| Coach Evaluation | `coach_evaluation` | VX | VAEPX | VAE | V | - | VAE | O | - | - | - | - | - | - | - | - | V |
-| Medical & Injury (confidential) | `medical` | V | V | - | - | - | V | - | V | VAEPX | VAE | V | - | - | O | O | - |
-| Match / Tournament / Statistics | `competition` | VX | VAEPX | VAE | VAE | - | VAEP | VAE | V | V | V | - | - | VX | O | O | V |
-| Athlete Profile / Rating / Media | `athlete` | VX | VAEPX | V | - | - | VAE | V | V | V | - | - | - | VAEPX | O | O | V |
-| Scouting / Opportunity / Placement | `scouting` | VX | VAEPX | V | - | - | V | - | - | - | - | - | - | VAEPX | - | - | V |
-| Contracts / Commercial / Revenue | `commercial` | VAEPX | VAEPX | - | - | VX | - | - | - | - | - | - | - | VAE | - | - | - |
-| Residential / Transport | `residential, transport` | VX | VAEPX | VAE | VAE | V | - | - | - | V | - | VAEP | VAEP | - | O | O | V |
-| Equipment / Facility | `equipment, facility` | VX | VAEPX | VAEP | VAE | V | VAE | VA | VAE | - | - | VA | VA | - | - | - | V |
-| **Communication** | `communication` | VAEPX | VAEPX | VAE | VAE | VA | VAE | VA | - | VA | - | VA | VA | VAE | O | O | V |
-| Complaints / Incidents / Discipline | `grievance` | VAEPX | VAEPX | VAEP | VAE | V | VAEP | VA | VA | VA | VA | VAE | VA | V | OA | OA | V |
-| **Reports & MIS** | `reporting` | VX | VX | VX | VX | VX | VX | V | V | V | V | V | V | VX | - | - | VX |
-| **User Access & Roles** | `iam` | V | VP | - | - | - | - | - | - | - | - | - | - | - | - | - | VAEPX |
-| **Audit Trail** | `audit` | VX | VX | - | - | V | - | - | - | - | - | - | - | - | - | - | VX |
+| **Enquiry / Admission**² | `enquiry, admission` | VX | VAEPX | VAE | VAEPX | V | VAE | VA | - | - | - | - | - | V | - | - | V |
+| **Trial**² | `trial` | VX | VAEPX | VAE | VAEPX | V | **VAEP** | VA | - | - | - | - | - | V | - | - | V |
+| **ID Card**¹ | `idcard` | VX | VAEPX | V | VAEPX | - | V | - | - | - | - | - | - | - | O | O | V |
+| **Student Master Profile** | `students` | VX | VAEPX | VAE | VAEPX | V | V | V | V | V | V | V | V | V | O | O | V |
+| Student profile completion⁴ | `student_profile` | VX | VAEPX | VAE | VAEPX | V | V | V | V | V | V | V | V | V | OE | OE | V |
+| **Documents** | `documents` | VX | VAEPX | VAE | VAEPX | V | - | - | - | V | - | V | - | V | O | OA | V |
+| Batch / Training | `batch` | VX | VAEPX | VAE | VAEPX | - | VAEP | VAE | VAE | V | V | V | - | V | O | O | V |
+| Batch management⁵ | `batch_admin` | V | VAEPX | V | VAEPX | - | VAE | V | V | V | V | V | - | V | - | - | V |
+| Attendance⁴ | `attendance` | VX | VAEPX | VAE | VAEPX | - | VAEP | **OAE** | VAE | V | V | V | - | V | O | O | V |
+| Fees / Payments / Discounts | `fees` | VX | VAEPX | V | VAEPX | VAEPX | - | - | - | - | - | V | V | - | O | O | V |
+| Direct-admission payment verification / unified ledger³ | `payment` | V | VAEPX | - | VAEPX | VAEP | - | - | - | - | - | - | - | - | O | O | V |
+| Pay own fees online (student self-service)⁶ | `payment_self` | - | VAEPX | - | VAEPX | - | - | - | - | - | - | - | - | - | OA | - | V |
+| Performance & IDP | `performance` | VX | VAEPX | VAE | VAEPX | - | VAEP | VAE | VAE | V | V | - | - | V | O | O | V |
+| Coach Evaluation | `coach_evaluation` | VX | VAEPX | VAE | VAEPX | - | VAE | O | - | - | - | - | - | - | - | - | V |
+| Medical & Injury (confidential) | `medical` | V | VAEPX | - | VAEPX | - | V | - | V | VAEPX | VAE | V | - | - | O | O | - |
+| Match / Tournament / Statistics | `competition` | VX | VAEPX | VAE | VAEPX | - | VAEP | VAE | V | V | V | - | - | VX | O | O | V |
+| Athlete Profile / Rating / Media | `athlete` | VX | VAEPX | V | VAEPX | - | VAE | V | V | V | - | - | - | VAEPX | O | O | V |
+| Scouting / Opportunity / Placement | `scouting` | VX | VAEPX | V | VAEPX | - | V | - | - | - | - | - | - | VAEPX | - | - | V |
+| Contracts / Commercial / Revenue | `commercial` | VAEPX | VAEPX | - | VAEPX | VX | - | - | - | - | - | - | - | VAE | - | - | - |
+| Residential / Transport | `residential, transport` | VX | VAEPX | VAE | VAEPX | V | - | - | - | V | - | VAEP | VAEP | - | O | O | V |
+| Equipment / Facility | `equipment, facility` | VX | VAEPX | VAEP | VAEPX | V | VAE | VA | VAE | - | - | VA | VA | - | - | - | V |
+| **Communication** | `communication` | VAEPX | VAEPX | VAE | VAEPX | VA | VAE | VA | - | VA | - | VA | VA | VAE | O | O | V |
+| Complaints / Incidents / Discipline | `grievance` | VAEPX | VAEPX | VAEP | VAEPX | V | VAEP | VA | VA | VA | VA | VAE | VA | V | OA | OA | V |
+| **Reports & MIS** | `reporting` | VX | VAEPX | VX | VAEPX | VX | VX | V | V | V | V | V | V | VX | - | - | VX |
+| **User Access & Roles** | `iam` | V | VAEPX | - | VAEPX | - | - | - | - | - | - | - | - | - | - | - | VAEPX |
+| **Audit Trail** | `audit` | VX | VAEPX | - | VAEPX | V | - | - | - | - | - | - | - | - | - | - | VX |
 
 Rows in **bold** are the module slugs Phase 0 and Phase 1 actually implement.
 The rest are seeded now so the matrix is complete, but have no endpoints yet — the
@@ -158,3 +174,8 @@ user.has_perm_for("admission", "approve")   # the only permission check in the c
 
 Resolved from `UserRole → RolePermission → Permission`, cached per request. A user holding
 several roles gets the union of their permissions, and the *widest* scope among them.
+
+⁶ `payment_self` is a student paying their own monthly fee online from My payments
+(`GET/POST /students/me/payments/pay-online/`, `POST .../pay-online/{id}/confirm/`). Online only,
+amount from the branch fee chart, never from the request. Kept apart from `payment` because
+`payment:add` is the staff desk's "record any person's payment" — a student must never hold it.

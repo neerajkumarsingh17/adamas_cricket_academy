@@ -41,8 +41,31 @@ class VenueAdmin(admin.ModelAdmin):
     search_fields = ["code", "name", "address"]
 
 
+class BranchFeeStructureInline(admin.TabularInline):
+    """This branch's own fee chart: admission and monthly fee per
+    programme, package and country. Rows with no branch (prices that hold
+    at every branch) are edited from the Fee structures page instead; a
+    row here beats an all-branch one (core.services.fees).
+    """
+
+    model = FeeStructure
+    extra = 0
+    fields = [
+        "seat_type",
+        "days_per_week",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "effective_from",
+        "is_active",
+    ]
+    verbose_name = "fee"
+    verbose_name_plural = "Fees at this branch (admission fee and monthly fee)"
+
+
 @admin.register(Branch)
 class BranchAdmin(admin.ModelAdmin):
+    inlines = [BranchFeeStructureInline]
     list_display = [
         "name",
         "code",
