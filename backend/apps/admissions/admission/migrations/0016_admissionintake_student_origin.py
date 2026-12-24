@@ -4,15 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('admission', '0015_days_per_week_five'),
+        ("admission", "0015_days_per_week_five"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='admissionintake',
-            name='student_origin',
-            field=models.CharField(choices=[('indian', 'India'), ('foreign', 'Foreigner')], default='indian', max_length=10, verbose_name='country'),
+            model_name="admissionintake",
+            name="student_origin",
+            field=models.CharField(
+                choices=[("indian", "India"), ("foreign", "Foreigner")],
+                default="indian",
+                max_length=10,
+                verbose_name="country",
+            ),
         ),
     ]

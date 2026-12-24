@@ -267,7 +267,7 @@ def test_api_setup_reports_the_gateway(seeded_roles):
     response = client.get("/api/v1/payments/online/setup/")
 
     assert response.status_code == 200
-    assert response.data == {"gateway": "fake", "label": "Fake Pay"}
+    assert response.data == {"gateway": "fake", "label": "Fake Pay", "links": True}
 
 
 @pytest.mark.django_db

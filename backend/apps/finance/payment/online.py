@@ -92,6 +92,16 @@ def start_checkout(
     return attempt, {"gateway": gateway.name, "options": session.client_options}
 
 
+LINKS_PAUSED_MESSAGE = "Payment links are turned off for now. Collect at the desk or pay online."
+
+
+def require_links_enabled() -> None:
+    from .gateways import links_enabled
+
+    if not links_enabled():
+        raise ValidationError({"detail": LINKS_PAUSED_MESSAGE}, code="payment_links_disabled")
+
+
 def send_link(
     *,
     amount: Decimal,
@@ -102,6 +112,7 @@ def send_link(
     user,
     **target,
 ) -> OnlinePayment:
+    require_links_enabled()
     if not customer.mobile:
         raise ValidationError({"detail": "No mobile number on file to send the link to."})
     gateway = get_gateway()
@@ -249,6 +260,8 @@ def _record(attempt: OnlinePayment, gateway_payment_id: str) -> str:
 def _record_ledger_payment(attempt: OnlinePayment, gateway_payment_id: str) -> str:
     from . import services
 
+    if len(attempt.billing_periods) > 1:
+        return _record_ledger_months(attempt, gateway_payment_id)
     if (
         attempt.billing_period
         and Payment.objects.filter(
@@ -277,6 +290,51 @@ def _record_ledger_payment(attempt: OnlinePayment, gateway_payment_id: str) -> s
     services.mark_settled(payment, user=attempt.created_by)
     attempt.payment = payment
     attempt.save(update_fields=["payment", "updated_at"])
+    return ""
+
+
+def _record_ledger_months(attempt: OnlinePayment, gateway_payment_id: str) -> str:
+    """One gateway payment for several months (a student paying ahead):
+    one Payment per month, each settled with its own invoice. A month that
+    was meanwhile recorded some other way is skipped, and its share flagged
+    for a refund instead of being recorded twice."""
+    from . import services
+
+    months = sorted(attempt.billing_periods)
+    per_month = (attempt.amount / len(months)).quantize(Decimal("0.01"))
+    already: set[datetime.date] = {
+        m
+        for m in Payment.objects.filter(
+            person=attempt.person, payment_type=attempt.payment_type, billing_period__in=months
+        ).values_list("billing_period", flat=True)
+        if m is not None
+    }
+    first = None
+    for month in months:
+        if month in already:
+            continue
+        payment = services.record_payment(
+            attempt.person,
+            payment_type=attempt.payment_type,
+            amount=per_month,
+            payment_mode=PaymentMode.GATEWAY,
+            payment_date=datetime.date.today(),
+            user=attempt.created_by,
+            billing_period=month,
+            reference_no=gateway_payment_id,
+            idempotency_key=f"{attempt.gateway}:{gateway_payment_id}:{month:%Y-%m}",
+        )
+        services.mark_settled(payment, user=attempt.created_by)
+        first = first or payment
+    if first is not None:
+        attempt.payment = first
+        attempt.save(update_fields=["payment", "updated_at"])
+    if already:
+        skipped = ", ".join(f"{m:%B %Y}" for m in sorted(already))
+        return (
+            f"Paid online for {len(months)} months, but {skipped} had already been recorded. "
+            f"Refund ₹{per_month * len(already)} from the gateway dashboard."
+        )
     return ""
 
 
@@ -359,6 +417,7 @@ def start_ledger_checkout(
 def send_ledger_link(
     *, person, payment_type, billing_period, amount: Decimal, user
 ) -> OnlinePayment:
+    require_links_enabled()
     _prepare_ledger(person, payment_type, billing_period, amount)
     count = OnlinePayment.objects.filter(person=person).count() + 1
     return send_link(

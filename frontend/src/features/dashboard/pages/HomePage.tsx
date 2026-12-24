@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/useAuth'
+import { Can } from '../../../components/Can'
 import { CricketBall } from '../../../components/CricketMotifs'
+import { MyDocumentsCard } from '../../document/components/MyDocumentsCard'
 import { DashboardCard } from '../components/DashboardCard'
 import { Tile } from '../components/Tile'
 import { useDashboard } from '../hooks/useDashboard'
@@ -99,6 +101,11 @@ function DashboardBody() {
           <Tile key={tile.key} tile={tile} />
         ))}
       </div>
+      {data.role === 'student' && (
+        <Can module="documents" verb="view">
+          <MyDocumentsCard />
+        </Can>
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {data.cards.map((card) => (
           <DashboardCard key={card.key} card={card} />

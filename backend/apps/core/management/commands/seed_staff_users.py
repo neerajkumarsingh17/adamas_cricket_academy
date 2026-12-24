@@ -93,8 +93,7 @@ class Command(BaseCommand):
 
         try:
             roles = {
-                code: Role.objects.get(code=code)
-                for _, (_, _, _, _, code) in indexed_staff_users
+                code: Role.objects.get(code=code) for _, (_, _, _, _, code) in indexed_staff_users
             }
         except Role.DoesNotExist as exc:
             raise CommandError(

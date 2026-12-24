@@ -1495,6 +1495,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/mine/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The signed-in person's own documents — on their own Person, their
+         *     Student record(s) and their Admission(s) — newest file per document
+         *     type, for the student dashboard. Bounded by the number of document
+         *     types, so returned whole rather than paginated.
+         */
+        get: operations["v1_documents_mine_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/presign/": {
         parameters: {
             query?: never;
@@ -4073,8 +4095,8 @@ export interface paths {
          *     self_pay). Always for `request.user.person`, never a person or amount
          *     from the request.
          *
-         *     GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
-         *     POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+         *     GET  /students/me/payments/pay-online/  months I can pay, the fee  payment_self:view
+         *     POST /students/me/payments/pay-online/  checkout for chosen months  payment_self:add
          */
         get: operations["v1_students_me_payments_pay_online_retrieve"];
         put?: never;
@@ -4083,8 +4105,8 @@ export interface paths {
          *     self_pay). Always for `request.user.person`, never a person or amount
          *     from the request.
          *
-         *     GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
-         *     POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+         *     GET  /students/me/payments/pay-online/  months I can pay, the fee  payment_self:view
+         *     POST /students/me/payments/pay-online/  checkout for chosen months  payment_self:add
          */
         post: operations["v1_students_me_payments_pay_online_create"];
         delete?: never;
@@ -5258,6 +5280,9 @@ export interface components {
             date: string;
             is_conducted: boolean;
         };
+        MyDocuments: {
+            results: components["schemas"]["Document"][];
+        };
         NotificationLog: {
             /** Format: uuid */
             readonly id: string;
@@ -5364,6 +5389,7 @@ export interface components {
         OnlinePaymentSetup: {
             gateway: string;
             label: string;
+            links: boolean;
         };
         /**
          * @description * `created` - Awaiting payment
@@ -6314,19 +6340,39 @@ export interface components {
             age_cutoff_date?: string | null;
             is_active?: boolean;
         };
+        SelfPayMonth: {
+            /** Format: date */
+            billing_period: string;
+            status: components["schemas"]["SelfPayMonthStatusEnum"];
+        };
         /**
-         * @description GET /students/me/payments/pay-online/ — whether the student can pay
-         *     this month online, and how much (apps.finance.payment.self_pay.quote).
+         * @description * `paid` - paid
+         *     * `overdue` - overdue
+         *     * `due` - due
+         * @enum {string}
+         */
+        SelfPayMonthStatusEnum: "paid" | "overdue" | "due";
+        /**
+         * @description GET /students/me/payments/pay-online/ — the months a student can pay
+         *     online now (unpaid months since admission first, then up to 12 months
+         *     ahead), in the order they must be paid, and the monthly fee
+         *     (apps.finance.payment.self_pay.quote).
          */
         SelfPayQuote: {
             available: boolean;
             reason: string;
-            /** Format: date */
-            billing_period: string;
             /** Format: decimal */
-            amount: string | null;
+            monthly_amount: string | null;
             payment_type_label: string | null;
             gateway_label: string | null;
+            months: components["schemas"]["SelfPayMonth"][];
+        };
+        /**
+         * @description POST /students/me/payments/pay-online/ — which months to pay. The
+         *     amount is always worked out by the server.
+         */
+        SelfPayStart: {
+            months: string[];
         };
         /**
          * @description * `enquiry` - Enquiry
@@ -8543,6 +8589,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    v1_documents_mine_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDocuments"];
                 };
             };
         };
@@ -11201,7 +11266,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfPayStart"];
+                "application/x-www-form-urlencoded": components["schemas"]["SelfPayStart"];
+                "multipart/form-data": components["schemas"]["SelfPayStart"];
+            };
+        };
         responses: {
             200: {
                 headers: {

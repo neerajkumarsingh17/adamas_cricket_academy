@@ -26,9 +26,7 @@ def api_client():
 
 @pytest.mark.django_db
 def test_a_freshly_created_student_opens_with_an_empty_profile():
-    student = StudentFactory(
-        residential=False, person=PersonFactory(email="", blood_group="")
-    )
+    student = StudentFactory(residential=False, person=PersonFactory(email="", blood_group=""))
 
     result = services.profile_completeness(student)
 
@@ -53,13 +51,9 @@ def test_completeness_moves_as_fields_fill_in():
 
 @pytest.mark.django_db
 def test_next_field_reports_the_first_pending_field_in_order():
-    student = StudentFactory(
-        residential=False, person=PersonFactory(email="", blood_group="")
-    )
+    student = StudentFactory(residential=False, person=PersonFactory(email="", blood_group=""))
     # blood_group is first in the ordering — fill it, expect the next one.
-    services.update_profile(
-        student, profile_fields={}, person_fields={"blood_group": "O+"}
-    )
+    services.update_profile(student, profile_fields={}, person_fields={"blood_group": "O+"})
 
     result = services.profile_completeness(student)
 

@@ -3,6 +3,7 @@ import type { components } from '../../../api/types.gen'
 
 export type Document = components['schemas']['Document']
 export type DocumentType = components['schemas']['DocumentType']
+export type MyDocuments = components['schemas']['MyDocuments']
 
 export interface ListResponse<T> {
   next: string | null
@@ -18,6 +19,9 @@ export const documentApi = {
     const qs = query.toString()
     return request<ListResponse<Document>>(`/documents/${qs ? `?${qs}` : ''}`)
   },
+
+  // The signed-in student's own documents, newest file per type.
+  mine: () => request<MyDocuments>('/documents/mine/'),
 
   types: () => request<ListResponse<DocumentType>>('/master/document-types/'),
 

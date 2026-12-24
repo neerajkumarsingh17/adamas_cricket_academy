@@ -36,10 +36,12 @@ _INTAKE_FIELD_NAMES = set(AdmissionIntakeWriteSerializer().fields)
 
 
 def _online_payment_setup() -> dict | None:
-    from apps.finance.payment.gateways import online_enabled
+    from apps.finance.payment.gateways import links_enabled, online_enabled
 
     gateway = online_enabled()
-    return {"gateway": gateway.name, "label": gateway.label} if gateway else None
+    if gateway is None:
+        return None
+    return {"gateway": gateway.name, "label": gateway.label, "links": links_enabled()}
 
 
 def _raise_as_drf_validation_error(exc: DjangoValidationError):

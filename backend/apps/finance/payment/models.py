@@ -1,5 +1,6 @@
 import datetime
 
+from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -97,6 +98,11 @@ class OnlinePayment(AuditedModel):
         PaymentType, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
     billing_period = models.DateField(null=True, blank=True)
+    # Every month this attempt pays for, when it is more than one (a
+    # student paying months in advance in one go); `billing_period` is then
+    # the first of them. Empty for an ordinary single-month or one-off
+    # payment. Once paid, one Payment row is recorded per month.
+    billing_periods = ArrayField(models.DateField(), default=list, blank=True)
     payment = models.ForeignKey(
         "Payment", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )

@@ -55,7 +55,5 @@ class PersonLookupResultSerializer(PersonSerializer):
     def get_student_code(self, obj) -> str | None:
         from apps.admissions.student.models import Student
 
-        student = (
-            Student.objects.filter(person=obj).order_by("-admission_date").first()
-        )
+        student = Student.objects.filter(person=obj).order_by("-admission_date").first()
         return student.student_code if student else None

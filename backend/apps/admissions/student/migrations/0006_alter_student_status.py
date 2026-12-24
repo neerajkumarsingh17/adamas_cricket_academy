@@ -4,15 +4,31 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('student', '0005_studentprofile'),
+        ("student", "0005_studentprofile"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='student',
-            name='status',
-            field=models.CharField(choices=[('enquiry', 'Enquiry'), ('trial', 'Trial'), ('selected', 'Selected'), ('admission_pending', 'Admission pending'), ('active', 'Active'), ('medical_hold', 'Medical hold'), ('fee_hold', 'Fee hold'), ('leave', 'Leave'), ('suspended', 'Suspended'), ('withdrawn', 'Withdrawn'), ('completed', 'Completed')], db_index=True, default='active', max_length=20),
+            model_name="student",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("enquiry", "Enquiry"),
+                    ("trial", "Trial"),
+                    ("selected", "Selected"),
+                    ("admission_pending", "Admission pending"),
+                    ("active", "Active"),
+                    ("medical_hold", "Medical hold"),
+                    ("fee_hold", "Fee hold"),
+                    ("leave", "Leave"),
+                    ("suspended", "Suspended"),
+                    ("withdrawn", "Withdrawn"),
+                    ("completed", "Completed"),
+                ],
+                db_index=True,
+                default="active",
+                max_length=20,
+            ),
         ),
     ]

@@ -101,9 +101,7 @@ class StateMachine:
         if transition.guard is None:
             return True
         try:
-            return bool(
-                transition.guard(self.instance, user=None, reason="", **guard_context)
-            )
+            return bool(transition.guard(self.instance, user=None, reason="", **guard_context))
         except APIException:
             return False
 

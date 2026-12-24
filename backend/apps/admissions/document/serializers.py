@@ -100,3 +100,7 @@ class RejectDocumentSerializer(serializers.Serializer):
 
 class DownloadUrlSerializer(serializers.Serializer):
     download_url = serializers.URLField()
+
+
+class MyDocumentsSerializer(serializers.Serializer):
+    results = DocumentSerializer(many=True)

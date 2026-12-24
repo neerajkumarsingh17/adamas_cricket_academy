@@ -4,15 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('trial', '0001_initial'),
+        ("trial", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='trialresult',
-            name='outcome',
-            field=models.CharField(choices=[('selected', 'Selected'), ('shortlisted', 'Shortlisted'), ('waitlisted', 'Waitlisted'), ('not_selected', 'Not selected'), ('re_trial', 'Re-trial')], db_index=True, max_length=20),
+            model_name="trialresult",
+            name="outcome",
+            field=models.CharField(
+                choices=[
+                    ("selected", "Selected"),
+                    ("shortlisted", "Shortlisted"),
+                    ("waitlisted", "Waitlisted"),
+                    ("not_selected", "Not selected"),
+                    ("re_trial", "Re-trial"),
+                ],
+                db_index=True,
+                max_length=20,
+            ),
         ),
     ]

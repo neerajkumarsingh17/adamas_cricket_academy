@@ -5,16 +5,21 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('core', '0006_rcp_numbering_sequence'),
-        ('student', '0003_alter_student_person'),
+        ("core", "0006_rcp_numbering_sequence"),
+        ("student", "0003_alter_student_person"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='student',
-            name='programme',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='students', to='core.programme'),
+            model_name="student",
+            name="programme",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="students",
+                to="core.programme",
+            ),
         ),
     ]

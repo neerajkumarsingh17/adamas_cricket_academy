@@ -8,6 +8,10 @@ DEBUG = False
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
+# The payment-link flows keep their test coverage while the feature is
+# paused in base.py; test_payment_links_paused.py turns it off explicitly.
+PAYMENT_LINKS_ENABLED = True
+
 # LOCAL-SETUP.md: the test suite must not touch MinIO/S3 — it fails on
 # someone else's machine otherwise. Presign calls are mocked in test code.
 STORAGES = {

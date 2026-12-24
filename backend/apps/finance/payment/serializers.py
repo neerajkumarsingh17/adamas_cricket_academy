@@ -168,13 +168,28 @@ class ConfirmCheckoutSerializer(serializers.Serializer):
     payload = serializers.DictField(child=serializers.CharField(max_length=512))
 
 
+class SelfPayMonthSerializer(serializers.Serializer):
+    billing_period = serializers.DateField()
+    # "overdue": an unpaid month before this one (arrears) — paid first.
+    status = serializers.ChoiceField(choices=["paid", "overdue", "due"])
+
+
 class SelfPayQuoteSerializer(serializers.Serializer):
-    """GET /students/me/payments/pay-online/ — whether the student can pay
-    this month online, and how much (apps.finance.payment.self_pay.quote)."""
+    """GET /students/me/payments/pay-online/ — the months a student can pay
+    online now (unpaid months since admission first, then up to 12 months
+    ahead), in the order they must be paid, and the monthly fee
+    (apps.finance.payment.self_pay.quote)."""
 
     available = serializers.BooleanField()
     reason = serializers.CharField(allow_blank=True)
-    billing_period = serializers.DateField()
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    monthly_amount = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
     payment_type_label = serializers.CharField(allow_null=True)
     gateway_label = serializers.CharField(allow_null=True)
+    months = SelfPayMonthSerializer(many=True)
+
+
+class SelfPayStartSerializer(serializers.Serializer):
+    """POST /students/me/payments/pay-online/ — which months to pay. The
+    amount is always worked out by the server."""
+
+    months = serializers.ListField(child=serializers.DateField(), min_length=1, allow_empty=False)

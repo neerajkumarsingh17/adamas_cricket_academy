@@ -16,7 +16,14 @@ GATEWAYS: dict[str, type[PaymentGateway]] = {
     RazorpayGateway.name: RazorpayGateway,
 }
 
-__all__ = ["GATEWAYS", "GatewayError", "PaymentGateway", "get_gateway", "online_enabled"]
+__all__ = [
+    "GATEWAYS",
+    "GatewayError",
+    "PaymentGateway",
+    "get_gateway",
+    "links_enabled",
+    "online_enabled",
+]
 
 
 def get_gateway(name: str | None = None) -> PaymentGateway:
@@ -37,3 +44,8 @@ def online_enabled() -> PaymentGateway | None:
         return get_gateway()
     except GatewayError:
         return None
+
+
+def links_enabled() -> bool:
+    """Whether "Send payment link" is offered — settings.PAYMENT_LINKS_ENABLED."""
+    return bool(settings.PAYMENT_LINKS_ENABLED)

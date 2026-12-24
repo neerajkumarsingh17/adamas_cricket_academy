@@ -190,7 +190,7 @@ export interface DirectAdmissionBootstrap {
   /** Branches open for admissions today; the default one comes first. */
   branches: Branch[]
   /** Null when no online payment gateway is set up — cash only. */
-  online_payment: { gateway: string; label: string } | null
+  online_payment: { gateway: string; label: string; links: boolean } | null
   season: Season | null
   age_categories: AgeCategory[]
   fee_heads: FeeHead[]

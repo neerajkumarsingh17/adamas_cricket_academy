@@ -32,6 +32,12 @@ def _json_safe(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, (decimal.Decimal, uuid.UUID)):
         return str(value)
+    # ArrayField / JSONField values (e.g. OnlinePayment.billing_periods, a
+    # list of dates) — made safe element by element.
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
     return value
 
 

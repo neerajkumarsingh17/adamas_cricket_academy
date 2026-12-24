@@ -15,9 +15,7 @@ class AdmissionFeeLine(AuditedModel):
 
     admission = models.ForeignKey(Admission, on_delete=models.CASCADE, related_name="fee_lines")
     fee_head = models.ForeignKey(FeeHead, on_delete=models.PROTECT, related_name="+")
-    amount = models.DecimalField(
-        max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
-    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
 
     class Meta:
         constraints = [

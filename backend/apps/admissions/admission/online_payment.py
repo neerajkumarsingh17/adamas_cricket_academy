@@ -133,6 +133,7 @@ def confirm_checkout(admission: Admission, *, gateway_id: str, payload: dict) ->
 
 
 def send_link(admission: Admission, *, user) -> None:
+    online.require_links_enabled()
     if sync(admission):
         return
     amount = _ready_for_payment(admission)

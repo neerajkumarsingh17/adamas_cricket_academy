@@ -77,7 +77,7 @@ def transfer(
 
 
 def assert_batch_editable(batch: Batch) -> None:
-    """"Started" means the batch's first real session date has arrived —
+    """ "Started" means the batch's first real session date has arrived —
     not merely that TrainingSession rows exist, since generate_sessions()
     auto-creates them up to 4 weeks ahead of every active batch regardless
     of whether anyone has edited the batch since. A batch with only

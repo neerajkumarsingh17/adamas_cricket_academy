@@ -17,8 +17,7 @@ from apps.core.services.money import amount_in_words
         (Decimal("10000000"), "Rupees One Crore only"),
         (
             Decimal("12345678"),
-            "Rupees One Crore Twenty Three Lakh Forty Five Thousand Six Hundred "
-            "Seventy Eight only",
+            "Rupees One Crore Twenty Three Lakh Forty Five Thousand Six Hundred Seventy Eight only",
         ),
     ],
 )

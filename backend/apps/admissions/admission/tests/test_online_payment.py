@@ -348,4 +348,8 @@ def test_bootstrap_says_which_gateway_is_on(seeded_roles):
 
     response = client.get("/api/v1/admissions/direct/bootstrap/")
 
-    assert response.data["online_payment"] == {"gateway": "fake", "label": "Fake Pay"}
+    assert response.data["online_payment"] == {
+        "gateway": "fake",
+        "label": "Fake Pay",
+        "links": True,
+    }

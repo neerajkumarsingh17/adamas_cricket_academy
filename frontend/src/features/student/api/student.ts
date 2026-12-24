@@ -118,8 +118,11 @@ export const studentApi = {
   // Paying this month's fee online (apps.finance.payment.self_pay). The
   // amount is decided by the server; nothing about it is sent from here.
   payOnlineQuote: () => request<SelfPayQuote>('/students/me/payments/pay-online/'),
-  payOnlineStart: () =>
-    request<LedgerCheckoutResponse>('/students/me/payments/pay-online/', { method: 'POST' }),
+  payOnlineStart: (months: string[]) =>
+    request<LedgerCheckoutResponse>('/students/me/payments/pay-online/', {
+      method: 'POST',
+      body: JSON.stringify({ months }),
+    }),
   payOnlineConfirm: (id: string, payload: Record<string, string>) =>
     request<OnlinePayment>(`/students/me/payments/pay-online/${id}/confirm/`, {
       method: 'POST',

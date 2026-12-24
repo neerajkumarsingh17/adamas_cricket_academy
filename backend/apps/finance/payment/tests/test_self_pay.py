@@ -28,14 +28,20 @@ def _user_with_role(code, person=None):
     return user
 
 
-def _student_client(monthly_fee="2500"):
-    """A logged-in active student whose seat the fee chart prices."""
+def _student_client(monthly_fee="2500", admitted=None):
+    """A logged-in active student whose seat the fee chart prices, admitted
+    this month unless `admitted` says otherwise (earlier = arrears)."""
     PaymentTypeFactory(code="monthly_coaching_fee", label="Monthly Coaching Fee", is_recurring=True)
     if monthly_fee is not None:
         FeeStructureFactory(days_per_week=3, monthly_fee=monthly_fee)
     intake = AdmissionIntakeFactory(days_per_week=3)
     user = _user_with_role("student")
-    StudentFactory(person=user.person, admission=intake.admission, residential=False)
+    StudentFactory(
+        person=user.person,
+        admission=intake.admission,
+        residential=False,
+        admission_date=admitted or timezone.localdate(),
+    )
     client = APIClient()
     client.force_authenticate(user)
     return client, user
@@ -45,24 +51,41 @@ def _this_month():
     return timezone.localdate().replace(day=1)
 
 
+def _month(n):
+    """The month `n` months after this one."""
+    m = _this_month()
+    total = m.year * 12 + m.month - 1 + n
+    return datetime.date(total // 12, total % 12 + 1, 1)
+
+
+def _pay(client, *months):
+    return client.post(URL, {"months": [m.isoformat() for m in months]}, format="json")
+
+
 @pytest.mark.django_db
-def test_a_student_sees_this_months_fee_from_the_fee_chart(seeded_roles, fake_gateway):
+def test_a_student_sees_this_month_and_the_next_12_with_the_fee(seeded_roles, fake_gateway):
     client, _ = _student_client()
 
     response = client.get(URL)
 
     assert response.status_code == 200, response.data
-    assert response.data["available"] is True
-    assert response.data["amount"] == "2500.00"
-    assert response.data["payment_type_label"] == "Monthly Coaching Fee"
-    assert response.data["billing_period"] == _this_month().isoformat()
+    data = response.data
+    assert data["available"] is True
+    assert data["monthly_amount"] == "2500.00"
+    assert data["payment_type_label"] == "Monthly Coaching Fee"
+    assert [m["billing_period"] for m in data["months"]] == [
+        _month(n).isoformat() for n in range(13)
+    ]
+    assert {m["status"] for m in data["months"]} == {"due"}
 
 
 @pytest.mark.django_db
-def test_a_student_pays_online_and_the_month_is_recorded_and_settled(seeded_roles, fake_gateway):
+def test_a_student_pays_this_month_online_and_it_is_recorded_and_settled(
+    seeded_roles, fake_gateway
+):
     client, user = _student_client()
 
-    started = client.post(URL)
+    started = _pay(client, _this_month())
     attempt_id = started.data["online_payment"]["id"]
     confirmed = client.post(f"{URL}{attempt_id}/confirm/", GOOD, format="json")
 
@@ -75,17 +98,105 @@ def test_a_student_pays_online_and_the_month_is_recorded_and_settled(seeded_role
     assert payment.payment_mode == PaymentMode.GATEWAY
     assert payment.status == PaymentLedgerStatus.SETTLED
 
-    after = client.get(URL)
-    assert after.data["available"] is False
-    assert after.data["reason"] == "This month is already paid."
-    assert client.post(URL).status_code == 400
+    months = client.get(URL).data["months"]
+    assert months[0]["status"] == "paid"
+    assert _pay(client, _this_month()).status_code == 400
+
+
+@pytest.mark.django_db
+def test_several_months_in_one_payment_become_one_settled_payment_each(seeded_roles, fake_gateway):
+    client, user = _student_client()
+    chosen = [_month(0), _month(1), _month(2), _month(3)]
+
+    started = _pay(client, *chosen)
+    attempt_id = started.data["online_payment"]["id"]
+    client.post(f"{URL}{attempt_id}/confirm/", GOOD, format="json")
+
+    assert started.data["online_payment"]["amount"] == "10000.00"
+    payments = Payment.objects.filter(person=user.person).order_by("billing_period")
+    assert [p.billing_period for p in payments] == chosen
+    assert {p.amount for p in payments} == {Decimal("2500.00")}
+    assert {p.status for p in payments} == {PaymentLedgerStatus.SETTLED}
+    assert all(p.invoice_no for p in payments)
+    statuses = {m["billing_period"]: m["status"] for m in client.get(URL).data["months"]}
+    assert [statuses[m.isoformat()] for m in chosen] == ["paid"] * 4
+    assert statuses[_month(4).isoformat()] == "due"
+
+
+@pytest.mark.django_db
+def test_a_student_can_pay_all_13_months_at_once(seeded_roles, fake_gateway):
+    client, user = _student_client()
+    every = [_month(n) for n in range(13)]
+
+    attempt_id = _pay(client, *every).data["online_payment"]["id"]
+    client.post(f"{URL}{attempt_id}/confirm/", GOOD, format="json")
+
+    assert Payment.objects.filter(person=user.person).count() == 13
+    after = client.get(URL).data
+    assert after["available"] is False
+    assert after["reason"].startswith("You've paid every month up to")
+
+
+@pytest.mark.django_db
+def test_more_than_12_months_ahead_cannot_be_paid(seeded_roles, fake_gateway):
+    client, _ = _student_client()
+
+    response = _pay(client, _month(13))
+
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_month_before_admission_cannot_be_paid(seeded_roles, fake_gateway):
+    client, _ = _student_client()
+
+    assert _pay(client, _month(-1)).status_code == 400
+
+
+@pytest.mark.django_db
+def test_no_months_chosen_is_refused(seeded_roles, fake_gateway):
+    client, _ = _student_client()
+
+    assert client.post(URL, {"months": []}, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_month_recorded_meanwhile_is_not_recorded_twice_and_is_flagged(
+    seeded_roles, fake_gateway
+):
+    from apps.finance.payment.models import OnlinePayment
+    from apps.finance.payment.tests.factories import PaymentFactory
+
+    client, user = _student_client()
+    attempt_id = _pay(client, _month(0), _month(1)).data["online_payment"]["id"]
+    # The office records month 1 by hand while the window is open.
+    PaymentFactory(
+        person=user.person,
+        payment_type=OnlinePayment.objects.get(pk=attempt_id).payment_type,
+        billing_period=_month(1),
+    )
+
+    client.post(f"{URL}{attempt_id}/confirm/", GOOD, format="json")
+
+    assert Payment.objects.filter(person=user.person, billing_period=_month(0)).count() == 1
+    assert Payment.objects.filter(person=user.person, billing_period=_month(1)).count() == 1
+    note = OnlinePayment.objects.get(pk=attempt_id).note
+    assert "Refund ₹2500.00" in note
 
 
 @pytest.mark.django_db
 def test_the_amount_always_comes_from_the_server(seeded_roles, fake_gateway):
     client, _ = _student_client()
 
-    started = client.post(URL, {"amount": "1.00", "person": str(PersonFactory().id)}, format="json")
+    started = client.post(
+        URL,
+        {
+            "months": [_this_month().isoformat()],
+            "amount": "1.00",
+            "person": str(PersonFactory().id),
+        },
+        format="json",
+    )
 
     assert started.data["online_payment"]["amount"] == "2500.00"
 
@@ -93,7 +204,7 @@ def test_the_amount_always_comes_from_the_server(seeded_roles, fake_gateway):
 @pytest.mark.django_db
 def test_a_forged_confirmation_records_nothing(seeded_roles, fake_gateway):
     client, user = _student_client()
-    attempt_id = client.post(URL).data["online_payment"]["id"]
+    attempt_id = _pay(client, _this_month()).data["online_payment"]["id"]
 
     bad = {"payload": {"signature": "forged", "payment_id": "pay_x"}}
     response = client.post(f"{URL}{attempt_id}/confirm/", bad, format="json")
@@ -105,7 +216,7 @@ def test_a_forged_confirmation_records_nothing(seeded_roles, fake_gateway):
 @pytest.mark.django_db
 def test_a_student_cannot_confirm_another_students_checkout(seeded_roles, fake_gateway):
     owner, _ = _student_client()
-    attempt_id = owner.post(URL).data["online_payment"]["id"]
+    attempt_id = _pay(owner, _this_month()).data["online_payment"]["id"]
     other = APIClient()
     other.force_authenticate(_user_with_role("student"))
 
@@ -119,7 +230,7 @@ def test_no_price_in_the_chart_means_no_online_payment(seeded_roles, fake_gatewa
     client, _ = _student_client(monthly_fee=None)
 
     quote = client.get(URL)
-    started = client.post(URL)
+    started = _pay(client, _this_month())
 
     assert quote.data["available"] is False
     assert "contact the academy office" in quote.data["reason"]
@@ -144,7 +255,7 @@ def test_roles_without_pay_own_fees_cannot_use_it(seeded_roles, fake_gateway, ro
     client.force_authenticate(_user_with_role(role_code))
 
     assert client.get(URL).status_code == 403
-    assert client.post(URL).status_code == 403
+    assert _pay(client, _this_month()).status_code == 403
 
 
 @pytest.mark.django_db
@@ -244,3 +355,106 @@ def test_a_nonsense_year_falls_back_to_the_current_year(seeded_roles):
     client, this_year = _history_client()
 
     assert client.get(HISTORY, {"year": "abc"}).data["year"] == this_year
+
+
+# --- Paying in order --- #
+
+
+@pytest.mark.django_db
+def test_an_upcoming_month_cannot_be_paid_before_this_month(seeded_roles, fake_gateway):
+    client, _ = _student_client()
+
+    response = _pay(client, _month(1))
+
+    assert response.status_code == 400
+    assert f"Please include {_this_month():%B %Y}" in str(response.data)
+
+
+@pytest.mark.django_db
+def test_months_cannot_skip_a_gap(seeded_roles, fake_gateway):
+    client, _ = _student_client()
+
+    response = _pay(client, _month(0), _month(2))
+
+    assert response.status_code == 400
+    assert f"{_month(1):%B %Y}" in str(response.data)
+
+
+@pytest.mark.django_db
+def test_months_paid_one_at_a_time_in_order_all_work(seeded_roles, fake_gateway):
+    client, user = _student_client()
+
+    for n in range(3):
+        started = _pay(client, _month(n))
+        assert started.status_code == 200, started.data
+        attempt_id = started.data["online_payment"]["id"]
+        payload = {"payload": {"signature": "good", "payment_id": f"pay_seq_{n}"}}
+        confirm = client.post(f"{URL}{attempt_id}/confirm/", payload, format="json")
+        assert confirm.status_code == 200, confirm.data
+
+    assert Payment.objects.filter(person=user.person).count() == 3
+
+
+@pytest.mark.django_db
+def test_a_month_the_office_already_recorded_is_skipped_over(seeded_roles, fake_gateway):
+    from apps.finance.payment.tests.factories import PaymentFactory
+
+    client, user = _student_client()
+    PaymentFactory(
+        person=user.person,
+        payment_type=PaymentTypeFactory(is_recurring=True, code="older_fee"),
+        billing_period=_month(1),
+        payment_date=timezone.localdate(),
+    )
+
+    assert _pay(client, _month(0), _month(2)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_unpaid_months_since_admission_are_overdue_and_come_first(seeded_roles, fake_gateway):
+    client, _ = _student_client(admitted=_month(-3) + datetime.timedelta(days=9))
+
+    months = client.get(URL).data["months"]
+
+    assert [m["billing_period"] for m in months[:4]] == [
+        _month(n).isoformat() for n in (-3, -2, -1, 0)
+    ]
+    assert [m["status"] for m in months[:4]] == ["overdue", "overdue", "overdue", "due"]
+    assert months[-1]["billing_period"] == _month(12).isoformat()
+    assert _pay(client, _this_month()).status_code == 400
+    assert _pay(client, _month(-2)).status_code == 400
+
+
+@pytest.mark.django_db
+def test_paying_the_arrears_then_brings_the_student_up_to_date(seeded_roles, fake_gateway):
+    client, user = _student_client(admitted=_month(-2))
+
+    started = _pay(client, _month(-2), _month(-1), _month(0))
+    assert started.status_code == 200, started.data
+    attempt_id = started.data["online_payment"]["id"]
+    client.post(f"{URL}{attempt_id}/confirm/", GOOD, format="json")
+
+    assert Payment.objects.filter(person=user.person).count() == 3
+    months = client.get(URL).data["months"]
+    # Arrears gone; the grid starts at this month again (now paid).
+    assert months[0] == {"billing_period": _this_month().isoformat(), "status": "paid"}
+    assert months[1] == {"billing_period": _month(1).isoformat(), "status": "due"}
+
+
+@pytest.mark.django_db
+def test_paid_months_before_the_first_unpaid_one_are_not_shown(seeded_roles, fake_gateway):
+    from apps.finance.payment.tests.factories import PaymentFactory
+
+    client, user = _student_client(admitted=_month(-2))
+    fee = PaymentTypeFactory(is_recurring=True, code="older_fee")
+    for n in (-2, -1):
+        PaymentFactory(
+            person=user.person,
+            payment_type=fee,
+            billing_period=_month(n),
+            payment_date=timezone.localdate(),
+        )
+
+    months = client.get(URL).data["months"]
+
+    assert months[0] == {"billing_period": _this_month().isoformat(), "status": "due"}

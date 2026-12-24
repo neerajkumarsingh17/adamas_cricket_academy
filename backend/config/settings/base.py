@@ -174,6 +174,10 @@ NOTIFICATION_BACKEND = env("NOTIFICATION_BACKEND", default="console")
 # else. Blank, or a gateway whose keys are blank, simply hides the online
 # options; cash collection works without any of this.
 PAYMENT_GATEWAY = env("PAYMENT_GATEWAY", default="")
+# "Send payment link" (texting the payer a gateway link) — paused for now.
+# Set PAYMENT_LINKS_ENABLED=true in .env to bring it back; links already
+# sent can still be resent or cancelled while it is off.
+PAYMENT_LINKS_ENABLED = env.bool("PAYMENT_LINKS_ENABLED", default=False)
 
 # Razorpay — test-mode keys (rzp_test_...) in dev.
 RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")

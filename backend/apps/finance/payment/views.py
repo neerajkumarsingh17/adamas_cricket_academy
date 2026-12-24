@@ -19,7 +19,7 @@ from apps.people.models import Person, StudentGuardian
 
 from . import online, self_pay, services
 from .filters import PaymentFilter
-from .gateways import GATEWAYS, online_enabled
+from .gateways import GATEWAYS, links_enabled, online_enabled
 from .models import OnlinePayment, OnlinePaymentStatus, Payment, PaymentLedgerStatus
 from .serializers import (
     CurrentFeeSerializer,
@@ -30,6 +30,7 @@ from .serializers import (
     PaymentSerializer,
     RecordPaymentSerializer,
     SelfPayQuoteSerializer,
+    SelfPayStartSerializer,
 )
 
 
@@ -297,7 +298,11 @@ class OnlinePaymentViewSet(ModuleScopedViewSet):
             "OnlinePaymentSetup",
             # A dict, not a Serializer subclass: a field named `label` would
             # shadow Serializer.label.
-            {"gateway": serializers.CharField(), "label": serializers.CharField()},
+            {
+                "gateway": serializers.CharField(),
+                "label": serializers.CharField(),
+                "links": serializers.BooleanField(),
+            },
             allow_null=True,
         )
     )
@@ -307,7 +312,9 @@ class OnlinePaymentViewSet(ModuleScopedViewSet):
     def gateway_setup(self, request):
         """Which gateway is on — null means record-by-hand only."""
         gateway = online_enabled()
-        return Response({"gateway": gateway.name, "label": gateway.label} if gateway else None)
+        if gateway is None:
+            return Response(None)
+        return Response({"gateway": gateway.name, "label": gateway.label, "links": links_enabled()})
 
     @extend_schema(
         request=LedgerOnlinePaymentSerializer, responses=LedgerCheckoutResponseSerializer
@@ -367,8 +374,8 @@ class MyOnlinePaymentView(APIView):
     self_pay). Always for `request.user.person`, never a person or amount
     from the request.
 
-    GET  /students/me/payments/pay-online/  can I pay this month, how much  payment_self:view
-    POST /students/me/payments/pay-online/  open the gateway checkout       payment_self:add
+    GET  /students/me/payments/pay-online/  months I can pay, the fee  payment_self:view
+    POST /students/me/payments/pay-online/  checkout for chosen months  payment_self:add
     """
 
     permission_classes = [IsAuthenticated]
@@ -378,12 +385,16 @@ class MyOnlinePaymentView(APIView):
         _require_self_pay(request, "view")
         return Response(SelfPayQuoteSerializer(self_pay.quote(request.user.person)).data)
 
-    @extend_schema(request=None, responses=LedgerCheckoutResponseSerializer)
+    @extend_schema(request=SelfPayStartSerializer, responses=LedgerCheckoutResponseSerializer)
     def post(self, request):
         _require_self_pay(request, "add")
         if request.user.person is None:
             raise PermissionDenied()
-        attempt, checkout = self_pay.start(request.user.person, user=request.user)
+        serializer = SelfPayStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempt, checkout = self_pay.start(
+            request.user.person, months=serializer.validated_data["months"], user=request.user
+        )
         return Response(
             {"checkout": checkout, "online_payment": OnlinePaymentSerializer(attempt).data}
         )

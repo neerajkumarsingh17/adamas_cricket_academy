@@ -85,7 +85,7 @@ EXPECTED_CARD_COUNT = {
     "head_coach": 4,
     "coach": 3,  # the brief lists only 3 cards for Coach
     "academy_head": 4,
-    "student": 3,  # + upcoming_sessions, attendance_trend
+    "student": 2,  # upcoming_sessions, attendance_trend (documents: own panel)
     "parent": 5,  # + children_attendance, children_attendance_this_month, upcoming_sessions
 }
 
@@ -262,6 +262,10 @@ def test_student_dashboard_reflects_their_own_documents_not_someone_elses():
     student = StudentFactory(person=student_user.person, status="active")
     DocumentFactory(owner=student, status="verified")
     DocumentFactory(owner=student, status="submitted")
+    # Uploaded during admission — still attached to the Admission row.
+    student.admission.person = student.person
+    student.admission.save(update_fields=["person"])
+    DocumentFactory(owner=student.admission, status="verified")
     DocumentFactory(owner=StudentFactory(), status="verified")  # someone else's — must not count
 
     payload = dashboards.build_dashboard(student_user)
@@ -269,9 +273,10 @@ def test_student_dashboard_reflects_their_own_documents_not_someone_elses():
     status_tile = next(t for t in payload["tiles"] if t["key"] == "status")
     assert status_tile["value"] == "active"
     docs_tile = next(t for t in payload["tiles"] if t["key"] == "documents_verified")
-    assert docs_tile["value"] == "1/2"
-    card = next(c for c in payload["cards"] if c["key"] == "my_documents")
-    assert len(card["items"]) == 2
+    assert docs_tile["value"] == "2/3"
+    # The list itself is the interactive My documents panel (GET
+    # /documents/mine/), not a static dashboard card.
+    assert not any(c["key"] == "my_documents" for c in payload["cards"])
 
 
 @pytest.mark.django_db
@@ -354,3 +359,51 @@ def test_a_parent_sees_not_required_for_a_residential_child():
 
     table = next(c for c in payload["cards"] if c["key"] == "children_attendance")
     assert table["items"][0]["attendance_this_month"] == "Not required"
+
+
+def _pay_this_month(person):
+    from apps.core.tests.factories import PaymentTypeFactory
+    from apps.finance.payment.models import PaymentLedgerStatus
+    from apps.finance.payment.tests.factories import PaymentFactory
+
+    PaymentFactory(
+        person=person,
+        payment_type=PaymentTypeFactory(is_recurring=True),
+        billing_period=timezone.localdate().replace(day=1),
+        payment_date=timezone.localdate(),
+        status=PaymentLedgerStatus.SETTLED,
+    )
+
+
+@pytest.mark.django_db
+def test_student_fee_tile_shows_this_months_fee_not_the_admission_fee():
+    """A paid month reads "Paid" even though the admission's own one-time
+    fee status is still "pending" — the bug this guards against."""
+    user = _user_with_role("student", person=PersonFactory())
+    student = StudentFactory(person=user.person)
+    student.admission.fee_payment_status = "pending"
+    student.admission.save(update_fields=["fee_payment_status"])
+
+    def fee_tile():
+        payload = dashboards.build_dashboard(user)
+        return next(t for t in payload["tiles"] if t["key"] == "fee_status")
+
+    assert fee_tile()["value"] == "Due"
+    assert fee_tile()["label"] == "This month's fee"
+    _pay_this_month(user.person)
+    assert fee_tile()["value"] == "Paid"
+
+
+@pytest.mark.django_db
+def test_parent_fees_pending_counts_children_whose_month_is_unpaid():
+    user = _user_with_role("parent", person=PersonFactory())
+    guardian = GuardianFactory(person=user.person)
+    paid_child, unpaid_child = StudentFactory(), StudentFactory()
+    for child in (paid_child, unpaid_child):
+        StudentGuardianFactory(student=child, guardian=guardian)
+    _pay_this_month(paid_child.person)
+
+    payload = dashboards.build_dashboard(user)
+
+    tile = next(t for t in payload["tiles"] if t["key"] == "fees_pending")
+    assert tile["value"] == 1

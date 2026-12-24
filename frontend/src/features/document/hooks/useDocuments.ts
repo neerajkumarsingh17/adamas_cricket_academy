@@ -19,6 +19,14 @@ export function useOwnerDocuments(ownerObjectId: string | undefined) {
   })
 }
 
+export function useMyDocuments() {
+  return useQuery({
+    queryKey: ['documents', 'mine'],
+    queryFn: () => documentApi.mine(),
+    staleTime: 15_000,
+  })
+}
+
 export function useDocumentTypes() {
   return useQuery({
     queryKey: ['master', 'document-types'],

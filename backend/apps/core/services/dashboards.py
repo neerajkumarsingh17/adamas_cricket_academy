@@ -633,6 +633,8 @@ def _academy_head_dashboard(user: DashboardUser) -> dict:
 
 
 def _student_dashboard(user: DashboardUser) -> dict:
+    from apps.finance.payment.services import is_current_month_paid
+
     # A Person can carry more than one Student row after a re-admission
     # (docs/04-state-machines.md section 5) — the latest one is "me" now.
     student = (
@@ -649,7 +651,7 @@ def _student_dashboard(user: DashboardUser) -> dict:
         return {
             "tiles": [
                 _tile("status", "My status", "No student record yet"),
-                _tile("fee_status", "Fee status", "—"),
+                _tile("fee_status", "This month's fee", "—"),
                 _tile("documents_verified", "Documents verified", "—"),
                 _tile("id_card", "ID card", "—"),
             ],
@@ -657,12 +659,12 @@ def _student_dashboard(user: DashboardUser) -> dict:
             "student_id": None,
         }
 
-    student_ct = ContentType.objects.get_for_model(Student)
-    documents = list(
-        Document.objects.filter(owner_content_type=student_ct, owner_object_id=student.id)
-        .select_related("document_type")
-        .order_by("-created_at")
-    )
+    # Same set the dashboard's My documents panel lists (GET
+    # /documents/mine/) — including paperwork still attached to the
+    # admission, which a Student-only filter would miss.
+    from apps.admissions.document.services import own_documents
+
+    documents = own_documents(student.person_id)
     verified_count = sum(1 for d in documents if d.status == "verified")
     has_active_card = IDCard.objects.filter(student=student, status="active").exists()
 
@@ -673,9 +675,7 @@ def _student_dashboard(user: DashboardUser) -> dict:
         .first()
     )
     upcoming_sessions = (
-        TrainingSession.objects.filter(batch=enrollment.batch, date__gte=today).order_by("date")[
-            :5
-        ]
+        TrainingSession.objects.filter(batch=enrollment.batch, date__gte=today).order_by("date")[:5]
         if enrollment
         else []
     )
@@ -683,10 +683,13 @@ def _student_dashboard(user: DashboardUser) -> dict:
 
     tiles = [
         _tile("status", "My status", student.status),
+        # This month's fee, by the same "paid this month" rule as My
+        # payments (finance.payment.services) — not the admission's
+        # one-time fee status, which never changes after admission.
         _tile(
             "fee_status",
-            "Fee status",
-            student.admission.fee_payment_status if student.admission_id else "—",
+            "This month's fee",
+            "Paid" if is_current_month_paid(student.person) else "Due",
         ),
         _tile("documents_verified", "Documents verified", f"{verified_count}/{len(documents)}"),
         _tile("id_card", "ID card", "Issued" if has_active_card else "Not issued"),
@@ -703,20 +706,6 @@ def _student_dashboard(user: DashboardUser) -> dict:
     ]
 
     cards = [
-        _card(
-            "my_documents",
-            "My documents",
-            None,
-            "table",
-            [
-                {
-                    "document_type": d.document_type.name,
-                    "status": d.status,
-                    "filename": d.original_filename,
-                }
-                for d in documents
-            ],
-        ),
         _card(
             "upcoming_sessions",
             "Upcoming sessions",
@@ -751,6 +740,8 @@ def _student_dashboard(user: DashboardUser) -> dict:
 
 
 def _parent_dashboard(user: DashboardUser) -> dict:
+    from apps.finance.payment.services import current_month_paid_payments
+
     child_ids = StudentGuardian.objects.filter(guardian__person=user.person).values_list(
         "student_id", flat=True
     )
@@ -762,8 +753,15 @@ def _parent_dashboard(user: DashboardUser) -> dict:
     docs_pending = Document.objects.filter(
         owner_content_type=student_ct, owner_object_id__in=[c.id for c in children]
     ).filter(status__in=["submitted", "rejected"])
+    # Active children whose fee for this month isn't paid yet — one query
+    # for all of them, same "paid this month" rule as My payments.
+    paid_person_ids = set(
+        current_month_paid_payments()
+        .filter(person_id__in=[c.person_id for c in children])
+        .values_list("person_id", flat=True)
+    )
     fees_pending = len(
-        [c for c in children if c.admission_id and c.admission.fee_payment_status != "paid"]
+        [c for c in children if c.status == "active" and c.person_id not in paid_person_ids]
     )
     active_children = len([c for c in children if c.status == "active"])
 

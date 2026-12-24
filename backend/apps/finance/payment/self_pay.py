@@ -18,8 +18,18 @@ from apps.core.models import PaymentType
 
 from . import online
 from .gateways import online_enabled
-from .models import OnlinePayment, OnlinePaymentKind
-from .services import is_current_month_paid
+from .models import OnlinePayment, OnlinePaymentKind, Payment, PaymentLedgerStatus
+
+
+def _active_student(person):
+    """The person's current (latest active) Student record, or None."""
+    from apps.admissions.student.models import Student, StudentStatus
+
+    return (
+        Student.objects.filter(person=person, status=StudentStatus.ACTIVE)
+        .order_by("-admission_date")
+        .first()
+    )
 
 
 def monthly_fee_for(person) -> Decimal | None:
@@ -29,14 +39,9 @@ def monthly_fee_for(person) -> Decimal | None:
     """
     from apps.academics.batch.models import BatchEnrollment
     from apps.admissions.admission.models import AdmissionIntake
-    from apps.admissions.student.models import Student, StudentStatus
     from apps.core.services.fees import fee_structure_for
 
-    student = (
-        Student.objects.filter(person=person, status=StudentStatus.ACTIVE)
-        .order_by("-admission_date")
-        .first()
-    )
+    student = _active_student(person)
     if student is None:
         return None
 
@@ -75,26 +80,79 @@ def monthly_payment_type() -> PaymentType | None:
     )
 
 
-def _current_period() -> datetime.date:
-    return timezone.localdate().replace(day=1)
+# How far ahead a student can pay: the current month plus this many
+# upcoming months (12 → December plus January–December of next year).
+ADVANCE_MONTHS = 12
+
+
+def _add_months(month: datetime.date, n: int) -> datetime.date:
+    total = month.year * 12 + month.month - 1 + n
+    return datetime.date(total // 12, total % 12 + 1, 1)
+
+
+def _months_between(first: datetime.date, last: datetime.date) -> list[datetime.date]:
+    months, m = [], first
+    while m <= last:
+        months.append(m)
+        m = _add_months(m, 1)
+    return months
+
+
+def _paid_months(person, months: list[datetime.date]) -> set[datetime.date]:
+    """Months already covered by a confirmed/settled recurring payment —
+    the same rule as "paid this month" (services.current_month_paid_payments)."""
+    return {
+        m
+        for m in Payment.objects.filter(
+            person=person,
+            payment_type__is_recurring=True,
+            billing_period__in=months,
+            status__in=[PaymentLedgerStatus.CONFIRMED, PaymentLedgerStatus.SETTLED],
+        ).values_list("billing_period", flat=True)
+        if m is not None
+    }
+
+
+def month_rows(person) -> list[dict]:
+    """Every month the student can see on the Pay online grid, oldest first:
+    from the earliest unpaid month since their admission (arrears, shown
+    as "overdue") — or this month, if nothing before it is unpaid — up to
+    ADVANCE_MONTHS ahead. Each is "paid", "overdue" or "due"."""
+    current = timezone.localdate().replace(day=1)
+    last = _add_months(current, ADVANCE_MONTHS)
+    student = _active_student(person)
+    first = current
+    if student is not None and student.admission_date:
+        first = min(student.admission_date.replace(day=1), current)
+    every = _months_between(first, last)
+    paid = _paid_months(person, every)
+    first_unpaid = next((m for m in every if m not in paid), None)
+    shown_from = min(first_unpaid, current) if first_unpaid else current
+    return [
+        {
+            "billing_period": m,
+            "status": "paid" if m in paid else ("overdue" if m < current else "due"),
+        }
+        for m in every
+        if m >= shown_from
+    ]
 
 
 def quote(person) -> dict:
-    """What My payments shows: can this person pay this month online now,
-    how much, and if not, why not (a student-readable reason)."""
-    period = _current_period()
+    """What My payments shows: the months the student can pay online now
+    (arrears first, then this month and up to ADVANCE_MONTHS ahead) with
+    each one's status, the monthly fee, and — when nothing can be paid — a
+    student-readable reason. Months are paid strictly in order (start())."""
     base = {
         "available": False,
         "reason": "",
-        "billing_period": period,
-        "amount": None,
+        "monthly_amount": None,
         "payment_type_label": None,
         "gateway_label": None,
+        "months": [],
     }
     if person is None:
         return {**base, "reason": "There is no student record linked to this login."}
-    if is_current_month_paid(person):
-        return {**base, "reason": "This month is already paid."}
 
     gateway = online_enabled()
     payment_type = monthly_payment_type()
@@ -106,27 +164,91 @@ def quote(person) -> dict:
             **base,
             "reason": "Your monthly fee isn't set up yet. Please contact the academy office.",
         }
+
+    rows = month_rows(person)
+    if all(r["status"] == "paid" for r in rows):
+        return {
+            **base,
+            "reason": f"You've paid every month up to {rows[-1]['billing_period']:%B %Y}.",
+            "months": rows,
+        }
     return {
         **base,
         "available": True,
-        "amount": amount,
+        "monthly_amount": amount,
         "payment_type_label": payment_type.label,
         "gateway_label": gateway.label,
+        "months": rows,
     }
 
 
-def start(person, *, user) -> tuple[OnlinePayment, dict]:
-    """Open a gateway checkout for this month's fee, at the quoted amount."""
+def _assert_in_order(chosen: list[datetime.date], unpaid: list[datetime.date]) -> None:
+    """Months are paid in order: the choice must be exactly the next
+    len(chosen) unpaid months — the earliest unpaid first, no gaps."""
+    if not chosen:
+        raise ValidationError({"months": ["Choose at least one month to pay."]})
+    outside = [m for m in chosen if m not in unpaid]
+    if outside:
+        raise ValidationError(
+            {
+                "months": [
+                    "These months can't be paid now (already paid, or more than "
+                    f"{ADVANCE_MONTHS} months ahead): " + ", ".join(f"{m:%B %Y}" for m in outside)
+                ]
+            },
+            code="month_not_payable",
+        )
+    expected = unpaid[: len(chosen)]
+    if chosen != expected:
+        missing = next(m for m in expected if m not in chosen)
+        raise ValidationError(
+            {
+                "months": [
+                    f"Months are paid in order. Please include {missing:%B %Y} "
+                    "first — earlier unpaid months must be paid before later ones."
+                ]
+            },
+            code="month_out_of_order",
+        )
+
+
+def start(person, *, months: list[datetime.date], user) -> tuple[OnlinePayment, dict]:
+    """Open one gateway checkout for the chosen months, at today's monthly
+    fee per month. The months must be the next unpaid ones in order
+    (_assert_in_order). Any earlier unfinished checkout of this student's
+    is closed first (one payment window at a time)."""
     q = quote(person)
     if not q["available"]:
         raise ValidationError({"detail": q["reason"]}, code="cannot_pay_online")
+
+    chosen = sorted(set(months))
+    unpaid = [r["billing_period"] for r in q["months"] if r["status"] != "paid"]
+    _assert_in_order(chosen, unpaid)
+
     payment_type = monthly_payment_type()
-    return online.start_ledger_checkout(
+    if payment_type is None:  # retired between quote() and here
+        raise ValidationError({"detail": "Your monthly fee isn't set up yet."})
+    open_attempts = OnlinePayment.objects.filter(person=person, payment_type=payment_type)
+    online.sync_all(open_attempts)
+    online.close_all(open_attempts)
+
+    period_label = (
+        f"{chosen[0]:%B %Y}"
+        if len(chosen) == 1
+        else f"{len(chosen)} months, {chosen[0]:%b %Y} - {chosen[-1]:%b %Y}"
+    )
+    count = OnlinePayment.objects.filter(person=person).count() + 1
+    return online.start_checkout(
+        amount=q["monthly_amount"] * len(chosen),
+        reference=f"PAY-{str(person.id)[:8]}-{count}",
+        description=f"{payment_type.label} - {period_label} - {person}",
+        customer=online._ledger_customer(person),
+        notes={"person_id": str(person.id), "payment_type": payment_type.code},
+        user=user,
         person=person,
         payment_type=payment_type,
-        billing_period=q["billing_period"],
-        amount=q["amount"],
-        user=user,
+        billing_period=chosen[0],
+        billing_periods=chosen if len(chosen) > 1 else [],
     )
 
 

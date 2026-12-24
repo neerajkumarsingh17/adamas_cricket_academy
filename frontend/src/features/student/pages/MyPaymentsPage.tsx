@@ -38,11 +38,9 @@ export function MyPaymentsPage() {
                 onYearChange={setYear}
                 isLoadingYear={isPlaceholderData}
                 currentMonthAction={
-                  d.current_month?.status === 'due' ? (
-                    <Can module="payment_self" verb="add">
-                      <PayOnlineAction />
-                    </Can>
-                  ) : undefined
+                  <Can module="payment_self" verb="add">
+                    <PayOnlineAction />
+                  </Can>
                 }
               />
             )}

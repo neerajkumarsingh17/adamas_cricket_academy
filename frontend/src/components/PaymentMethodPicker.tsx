@@ -24,7 +24,9 @@ export function PaymentMethodPicker({
 }: {
   value: CollectionMethod
   onChange: (method: CollectionMethod) => void
-  gateway: { label: string } | null
+  /** `links` false hides "Send payment link" (paused server-side via
+   * PAYMENT_LINKS_ENABLED). */
+  gateway: { label: string; links?: boolean } | null
   deskDescription: string
   /** Who receives the link, e.g. "the parent". */
   payer?: string
@@ -34,11 +36,15 @@ export function PaymentMethodPicker({
     online: `${gateway?.label} opens on this screen. Verified automatically.`,
     link: `${gateway?.label} texts ${payer} a link. Verified automatically.`,
   }
-  const methods: CollectionMethod[] = gateway ? ['desk', 'online', 'link'] : ['desk']
+  const methods: CollectionMethod[] = !gateway
+    ? ['desk']
+    : gateway.links
+      ? ['desk', 'online', 'link']
+      : ['desk', 'online']
 
   return (
     <div className="space-y-2">
-      <div role="radiogroup" aria-label="How is it being paid?" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="How is it being paid?" className={`grid grid-cols-1 gap-3 ${methods.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {methods.map((method) => {
           const selected = value === method
           return (
