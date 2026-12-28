@@ -159,6 +159,10 @@ every other admission endpoint uses), not via a `RolePermission` row.
 | GET | `/parents/me/children` | `students` / view (scope own) | |
 | GET | `/parents/me/children/{id}` | `students` / view (scope own) | Read-only profile |
 | POST | `/parents/me/documents` | `documents` / add (scope own) | Upload for their own child |
+| GET | `/parents/me/children/{id}/payments/` | `payment` / view (scope own) | Child's payment history |
+| GET | `/parents/me/children/{id}/payments/pay-online/` | `payment_self` / view (scope own) | Months payable + fee for the child |
+| POST | `/parents/me/children/{id}/payments/pay-online/` | `payment_self` / add (scope own) | Gateway checkout; amount from fee chart |
+| POST | `/parents/me/children/{id}/payments/pay-online/{attempt}/confirm/` | `payment_self` / add (scope own) | Checkout success report |
 
 **Every one of these has an object-level authorisation test.** Changing the id in the URL to
 another parent's child must return 404 (not 403 — do not confirm the record exists).

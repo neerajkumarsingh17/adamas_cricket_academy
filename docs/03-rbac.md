@@ -39,7 +39,7 @@ hold every action (`VAEPX`, all records) on every module by default. Once seeded
 | Attendance⁴ | `attendance` | VX | VAEPX | VAE | VAEPX | - | VAEP | **OAE** | VAE | V | V | V | - | V | O | O | V |
 | Fees / Payments / Discounts | `fees` | VX | VAEPX | V | VAEPX | VAEPX | - | - | - | - | - | V | V | - | O | O | V |
 | Direct-admission payment verification / unified ledger³ | `payment` | V | VAEPX | - | VAEPX | VAEP | - | - | - | - | - | - | - | - | O | O | V |
-| Pay own fees online (student self-service)⁶ | `payment_self` | - | VAEPX | - | VAEPX | - | - | - | - | - | - | - | - | - | OA | - | V |
+| Pay own / own child's fees online (student & parent self-service)⁶ | `payment_self` | - | VAEPX | - | VAEPX | - | - | - | - | - | - | - | - | - | OA | OA | V |
 | Performance & IDP | `performance` | VX | VAEPX | VAE | VAEPX | - | VAEP | VAE | VAE | V | V | - | - | V | O | O | V |
 | Coach Evaluation | `coach_evaluation` | VX | VAEPX | VAE | VAEPX | - | VAE | O | - | - | - | - | - | - | - | - | V |
 | Medical & Injury (confidential) | `medical` | V | VAEPX | - | VAEPX | - | V | - | V | VAEPX | VAE | V | - | - | O | O | - |
@@ -179,3 +179,6 @@ several roles gets the union of their permissions, and the *widest* scope among 
 (`GET/POST /students/me/payments/pay-online/`, `POST .../pay-online/{id}/confirm/`). Online only,
 amount from the branch fee chart, never from the request. Kept apart from `payment` because
 `payment:add` is the staff desk's "record any person's payment" — a student must never hold it.
+Parent `OA` is the same flow for their own children only
+(`GET/POST /parents/me/children/{id}/payments/pay-online/`, `POST .../pay-online/{attempt}/confirm/`):
+another family's child is a 404, and a parent never holds `payment:add` either.

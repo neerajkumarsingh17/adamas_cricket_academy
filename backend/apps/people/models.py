@@ -81,11 +81,11 @@ class Person(AuditedModel):
         )
         self._guard_login_mobile()
         super().save(*args, **kwargs)
-        self._loaded_mobile = self.mobile
+        self._loaded_mobile: str | None = self.mobile
 
     @classmethod
-    def from_db(cls, db, field_names, values):
-        instance = super().from_db(db, field_names, values)
+    def from_db(cls, *args, **kwargs):  # type: ignore[override]
+        instance = super().from_db(*args, **kwargs)
         # Remembered so _guard_login_mobile only queries when it changes.
         instance._loaded_mobile = instance.__dict__.get("mobile")
         return instance
