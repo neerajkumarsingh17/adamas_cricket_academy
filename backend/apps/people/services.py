@@ -39,6 +39,30 @@ def normalize_mobile_e164(raw: str) -> str:
     raise ValueError(f"Cannot normalise mobile number to E.164: {raw!r}")
 
 
+MOBILE_LOGIN_TAKEN_MESSAGE = (
+    "This mobile number already has a login registered to a different person. "
+    "Use a distinct mobile number for this login."
+)
+
+
+def mobile_has_other_login(mobile: str, *, exclude_person_id=None) -> bool:
+    """One active login per mobile number: OTP login finds the User by
+    their Person's mobile and refuses an ambiguous match, so a second
+    active login on the same number would lock *both* people out.
+    Person.mobile itself may be shared (a child registered on the
+    guardian's phone) — only people who can log in must be distinct.
+    `mobile` must already be E.164-normalised.
+    """
+    from django.apps import apps
+
+    User = apps.get_model("iam", "User")
+    return (
+        User.objects.filter(person__mobile=mobile, is_active=True)
+        .exclude(person_id=exclude_person_id)
+        .exists()
+    )
+
+
 def compute_dedupe_key(*, first_name: str, last_name: str, date_of_birth: date, mobile: str) -> str:
     """docs/01-data-model.md section 1:
     sha256(slugify(first+last) + "|" + dob.isoformat() + "|" + primary_guardian_mobile)

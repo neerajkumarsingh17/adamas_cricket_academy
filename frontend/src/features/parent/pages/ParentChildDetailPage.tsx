@@ -7,7 +7,9 @@ import { PageHeader } from '../../../components/PageHeader'
 import { Pill } from '../../../components/Pill'
 import { DocumentPreviewLink, DocumentUploader } from '../../document/components/DocumentUploader'
 import { useOwnerDocuments } from '../../document/hooks/useDocuments'
+import { Can } from '../../../components/Can'
 import { PaymentHistoryPanel } from '../../payment/components/PaymentHistoryPanel'
+import { PayOnlineAction } from '../../student/components/PayOnlineAction'
 import { useChildPayments, useMyChild } from '../hooks/useParent'
 
 function ChildPaymentsPanel({ studentId }: { studentId: string }) {
@@ -22,7 +24,18 @@ function ChildPaymentsPanel({ studentId }: { studentId: string }) {
       onRetry={() => void refetch()}
       skeleton={<RowSkeleton rows={3} />}
     >
-      {(d) => <PaymentHistoryPanel data={d} onYearChange={setYear} isLoadingYear={isPlaceholderData} />}
+      {(d) => (
+        <PaymentHistoryPanel
+          data={d}
+          onYearChange={setYear}
+          isLoadingYear={isPlaceholderData}
+          currentMonthAction={
+            <Can module="payment_self" verb="add">
+              <PayOnlineAction key={studentId} childId={studentId} />
+            </Can>
+          }
+        />
+      )}
     </AsyncBoundary>
   )
 }

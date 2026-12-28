@@ -1,6 +1,12 @@
 import { request } from '../../../api/client'
 import { type PaymentHistoryResponse, yearQuery } from '../../payment/api/payment'
-import type { CompositeProfile, Student } from '../../student/api/student'
+import type {
+  CompositeProfile,
+  LedgerCheckoutResponse,
+  OnlinePayment,
+  SelfPayQuote,
+  Student,
+} from '../../student/api/student'
 
 export const parentApi = {
   children: () => request<Student[]>('/parents/me/children/'),
@@ -12,6 +18,21 @@ export const parentApi = {
   // parent's child by changing this id), same as child() above.
   childPayments: (id: string, year?: number) =>
     request<PaymentHistoryResponse>(`/parents/me/children/${id}/payments/${yearQuery(year)}`),
+
+  // Paying a child's monthly fee online — the same flow as a student's own
+  // Pay online, for one of this parent's children. Amount decided server-side.
+  payOnlineQuote: (id: string) =>
+    request<SelfPayQuote>(`/parents/me/children/${id}/payments/pay-online/`),
+  payOnlineStart: (id: string, months: string[]) =>
+    request<LedgerCheckoutResponse>(`/parents/me/children/${id}/payments/pay-online/`, {
+      method: 'POST',
+      body: JSON.stringify({ months }),
+    }),
+  payOnlineConfirm: (id: string, attemptId: string, payload: Record<string, string>) =>
+    request<OnlinePayment>(
+      `/parents/me/children/${id}/payments/pay-online/${attemptId}/confirm/`,
+      { method: 'POST', body: JSON.stringify({ payload }) },
+    ),
 
   settings: () =>
     request<{

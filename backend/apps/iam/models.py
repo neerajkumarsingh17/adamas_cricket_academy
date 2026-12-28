@@ -1,10 +1,12 @@
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
 from apps.core.models import AuditedModel, TimeStampedModel
 from apps.people.models import Person
+from apps.people.services import MOBILE_LOGIN_TAKEN_MESSAGE, mobile_has_other_login
 
 
 class UserManager(BaseUserManager["User"]):
@@ -44,6 +46,21 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
 
     USERNAME_FIELD = "login_id"
     REQUIRED_FIELDS = []
+
+    def save(self, *args, **kwargs):
+        """One active login per mobile number (people.services.
+        mobile_has_other_login) — enforced here too so admin, seed
+        commands and reactivations can't bypass it, not only the portal
+        provisioning path. Skipped for saves that don't touch who this
+        login is or whether it's active (e.g. last_login_at on every login).
+        """
+        update_fields = kwargs.get("update_fields")
+        touches_identity = update_fields is None or {"is_active", "person"} & set(update_fields)
+        if touches_identity and self.is_active and self.person_id:
+            mobile = Person.objects.values_list("mobile", flat=True).get(pk=self.person_id)
+            if mobile and mobile_has_other_login(mobile, exclude_person_id=self.person_id):
+                raise ValidationError({"mobile": [MOBILE_LOGIN_TAKEN_MESSAGE]})
+        super().save(*args, **kwargs)
 
     def has_perm_for(self, module: str, verb: str) -> bool:
         """docs/03-rbac.md — the only permission check in the codebase.

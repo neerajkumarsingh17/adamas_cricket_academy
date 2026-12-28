@@ -26,7 +26,7 @@ from .serializers import (
     RoleSerializer,
     TokenPairSerializer,
 )
-from .services import generate_and_store_otp, send_otp_sms, verify_otp
+from .services import otp_ttl_seconds, request_otp, verify_otp
 
 
 class LoginView(TokenObtainPairView):
@@ -46,10 +46,12 @@ class OTPRequestView(APIView):
         serializer.is_valid(raise_exception=True)
         mobile = normalize_mobile_e164(serializer.validated_data["mobile"])
 
-        otp = generate_and_store_otp(mobile)
-        send_otp_sms(mobile, otp)
+        # A number with no login can never verify, so no (paid) SMS is sent
+        # to it — but the response is identical, so this doesn't reveal
+        # which numbers have accounts. Rate-limited the same either way.
+        request_otp(mobile, send=OTPVerifyView._find_user_by_mobile(mobile) is not None)
 
-        return Response({"detail": "OTP sent.", "expires_in": 600})
+        return Response({"detail": "OTP sent.", "expires_in": otp_ttl_seconds()})
 
 
 class OTPVerifyView(APIView):
@@ -62,13 +64,11 @@ class OTPVerifyView(APIView):
         mobile = normalize_mobile_e164(serializer.validated_data["mobile"])
         otp = serializer.validated_data["otp"]
 
-        if not verify_otp(mobile, otp):
-            raise AuthenticationFailed("Invalid or expired OTP.")
-
+        # User first: an unknown number fails without a provider round trip.
+        # Same message as an invalid code — don't confirm whether an
+        # account exists for this number.
         user = self._find_user_by_mobile(mobile)
-        if user is None:
-            # Same message as an invalid code — don't confirm whether an
-            # account exists for this number.
+        if user is None or not verify_otp(mobile, otp):
             raise AuthenticationFailed("Invalid or expired OTP.")
 
         user.last_login_at = timezone.now()

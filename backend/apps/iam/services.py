@@ -1,8 +1,9 @@
-"""OTP generation/verification (docs/02-api-spec.md, Auth section) and a
-stubbed SMS "backend" for delivering it. The real multi-channel
-notification service (NotificationTemplate, NotificationLog, provider
-adapters) is apps.core's later job (T-204) — this is scoped to OTP
-delivery only, and only implements the console backend.
+"""OTP generation/verification (docs/02-api-spec.md, Auth section).
+
+OTP_SMS_BACKEND picks who owns the code:
+  - "console" (default): generated here, hash kept in Redis, code logged.
+  - "msg91": MSG91 generates, SMSes and verifies it (apps.iam.msg91).
+Rate limiting is always enforced here, before any provider call.
 
 Callers pass an already E.164-normalised mobile number.
 """
@@ -16,7 +17,13 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework.exceptions import Throttled, ValidationError
 
-from apps.people.services import normalize_mobile_e164
+from apps.people.services import (
+    MOBILE_LOGIN_TAKEN_MESSAGE,
+    mobile_has_other_login,
+    normalize_mobile_e164,
+)
+
+from . import msg91
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +71,24 @@ def _test_otp(mobile: str) -> str | None:
     return None
 
 
-def generate_and_store_otp(mobile: str) -> str:
-    """Rate-limited to OTP_RATE_LIMIT requests per OTP_RATE_WINDOW_SECONDS
-    per mobile — raises rest_framework.exceptions.Throttled past that.
+def otp_ttl_seconds() -> int:
+    if settings.OTP_SMS_BACKEND == "msg91":
+        return settings.MSG91_OTP_EXPIRY_MINUTES * 60
+    return OTP_TTL_SECONDS
 
-    Only the hash is stored, in Redis with a TTL, never the plaintext code
-    and never in the database at all.
+
+def _uses_msg91(mobile: str) -> bool:
+    """OTP_SMS_BACKEND="msg91": MSG91 generates, sends and verifies the code.
+    OTP_TEST_NUMBERS still use their fixed local code so demo/test logins
+    keep working without a real handset.
+    """
+    return settings.OTP_SMS_BACKEND == "msg91" and _test_otp(mobile) is None
+
+
+def _enforce_rate_limit(mobile: str) -> None:
+    """OTP_RATE_LIMIT requests per OTP_RATE_WINDOW_SECONDS per mobile —
+    raises rest_framework.exceptions.Throttled past that. Applied before
+    any provider call, so it also caps SMS spend.
     """
     client = _redis_client()
     rate_key = _rate_key(mobile)
@@ -79,6 +98,37 @@ def generate_and_store_otp(mobile: str) -> str:
     if count > OTP_RATE_LIMIT:
         wait = client.ttl(rate_key)
         raise Throttled(wait=wait if wait and wait > 0 else OTP_RATE_WINDOW_SECONDS)
+
+
+def request_otp(mobile: str, *, send: bool = True) -> None:
+    """POST /auth/otp/request: rate-limit, then either ask MSG91 to generate
+    and send the code, or generate it locally and hand it to send_otp_sms.
+
+    send=False (the number has no login): rate-limited exactly the same,
+    but nothing is generated or sent — no SMS spend on a number that can
+    never verify, and no SMS-bombing of arbitrary numbers at our cost.
+    """
+    if not send:
+        _enforce_rate_limit(mobile)
+        return
+    if _uses_msg91(mobile):
+        _enforce_rate_limit(mobile)
+        msg91.send_otp(
+            mobile, otp_length=OTP_LENGTH, expiry_minutes=settings.MSG91_OTP_EXPIRY_MINUTES
+        )
+        return
+    otp = generate_and_store_otp(mobile)
+    send_otp_sms(mobile, otp)
+
+
+def generate_and_store_otp(mobile: str) -> str:
+    """Local (non-provider) code. Rate-limited via _enforce_rate_limit.
+
+    Only the hash is stored, in Redis with a TTL, never the plaintext code
+    and never in the database at all.
+    """
+    _enforce_rate_limit(mobile)
+    client = _redis_client()
 
     # Two fixed-code overrides, checked before falling back to random:
     #  1. OTP_TEST_NUMBERS (base.py) — specific numbers only, every
@@ -99,7 +149,11 @@ def generate_and_store_otp(mobile: str) -> str:
 
 
 def verify_otp(mobile: str, otp: str) -> bool:
-    """One-time use: a verified (or exhausted) code can't be replayed."""
+    """One-time use: a verified (or exhausted) code can't be replayed.
+    MSG91 enforces the same itself (a second verify is rejected).
+    """
+    if _uses_msg91(mobile):
+        return msg91.verify_otp(mobile, otp)
     client = _redis_client()
     key = _otp_key(mobile)
     stored_hash = client.get(key)
@@ -134,16 +188,8 @@ def get_or_create_user_for_person(person, *, role_code: str) -> tuple:
         # both. Caught here, at the one place a User first gets created
         # for a Person, rather than surfacing as an inexplicable login
         # failure later.
-        if User.objects.filter(person__mobile=person.mobile, is_active=True).exists():
-            raise ValidationError(
-                {
-                    "mobile": (
-                        "This mobile number already has a login registered to a "
-                        "different person. Use a distinct mobile number before "
-                        "granting portal access."
-                    )
-                }
-            )
+        if mobile_has_other_login(person.mobile, exclude_person_id=person.pk):
+            raise ValidationError({"mobile": MOBILE_LOGIN_TAKEN_MESSAGE})
         user = User.objects.create(login_id=person.mobile, person=person, is_active=True)
         user.set_unusable_password()
         user.save(update_fields=["password"])
@@ -157,10 +203,13 @@ def get_or_create_user_for_person(person, *, role_code: str) -> tuple:
 
 
 def send_otp_sms(mobile: str, otp: str) -> None:
-    """Stubbed SMS backend — NOTIFICATION_BACKEND=console is the only one
-    implemented here. Real provider adapters (MSG91 etc.) are apps.core's
-    later notification service.
+    """Delivery for locally generated codes (console backend and
+    OTP_TEST_NUMBERS). With OTP_SMS_BACKEND="msg91", MSG91 delivers its own
+    code and this isn't called for real numbers.
     """
+    if settings.OTP_SMS_BACKEND == "msg91":
+        logger.info("OTP for test number %s: %s (local code, not sent via MSG91)", mobile, otp)
+        return
     if settings.NOTIFICATION_BACKEND == "console":
         logger.info("OTP for %s: %s (console backend — dev/test only)", mobile, otp)
         return

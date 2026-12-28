@@ -144,7 +144,9 @@ MATRIX: list[tuple[list[str], str]] = [
     # amount", which a student must never hold. Student `OA` = see the
     # amount due and pay it, for themselves only. Academy Head and
     # Administration VAEPX like every row; IT Admin view as usual.
-    (["payment_self"], "- VAEPX - VAEPX - - - - - - - - - OA - V"),
+    # Parent `OA` = the same, for their own children only
+    # (/parents/me/children/{id}/payments/pay-online/, guardian-checked).
+    (["payment_self"], "- VAEPX - VAEPX - - - - - - - - - OA OA V"),
     (["performance"], "VX VAEPX VAE VAEPX - VAEP VAE VAE V V - - V O O V"),
     (["coach_evaluation"], "VX VAEPX VAE VAEPX - VAE O - - - - - - - - V"),
     (["medical"], "V VAEPX - VAEPX - V - V VAEPX VAE V - - O O -"),

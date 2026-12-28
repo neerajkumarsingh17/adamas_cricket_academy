@@ -526,6 +526,7 @@ def unlink_guardian(student: Student, guardian_link_id: str) -> None:
     student_guardian.delete()
 
 
+@transaction.atomic
 def grant_student_login(student: Student, *, mobile: str | None = None) -> tuple:
     """POST /students/{id}/login-access — deliberately not automatic at
     `approve_admission()` time (see apps.admissions.trial.services.

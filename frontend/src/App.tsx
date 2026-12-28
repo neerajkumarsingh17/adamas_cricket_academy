@@ -27,6 +27,7 @@ import { ContactUsPage } from './features/legal/pages/ContactUsPage'
 import { LegalPage } from './features/legal/pages/LegalPage'
 import { ParentChildDetailPage } from './features/parent/pages/ParentChildDetailPage'
 import { ParentChildrenPage } from './features/parent/pages/ParentChildrenPage'
+import { ParentPaymentsPage } from './features/parent/pages/ParentPaymentsPage'
 import { PaymentsPage } from './features/payment/pages/PaymentsPage'
 import { StudentListPage } from './features/student/pages/StudentListPage'
 import { MyPaymentsPage } from './features/student/pages/MyPaymentsPage'
@@ -97,6 +98,7 @@ function App() {
 
               <Route path="/parent/children" element={<ParentChildrenPage />} />
               <Route path="/parent/children/:id" element={<ParentChildDetailPage />} />
+              <Route path="/parent/payments" element={<ParentPaymentsPage />} />
 
               <Route path="/roles-permissions" element={<RolesPermissionsPage />} />
             </Route>

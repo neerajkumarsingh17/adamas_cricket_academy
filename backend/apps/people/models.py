@@ -4,7 +4,12 @@ from django.db import models
 
 from apps.core.models import AuditedModel
 
-from .services import compute_dedupe_key, normalize_mobile_e164
+from .services import (
+    MOBILE_LOGIN_TAKEN_MESSAGE,
+    compute_dedupe_key,
+    mobile_has_other_login,
+    normalize_mobile_e164,
+)
 
 
 class Gender(models.TextChoices):
@@ -74,7 +79,32 @@ class Person(AuditedModel):
             date_of_birth=self.date_of_birth,
             mobile=self.mobile,
         )
+        self._guard_login_mobile()
         super().save(*args, **kwargs)
+        self._loaded_mobile = self.mobile
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        instance = super().from_db(db, field_names, values)
+        # Remembered so _guard_login_mobile only queries when it changes.
+        instance._loaded_mobile = instance.__dict__.get("mobile")
+        return instance
+
+    def _guard_login_mobile(self) -> None:
+        """A Person who can log in must not take a mobile number another
+        active login already uses (see mobile_has_other_login). People
+        without a login may share a number freely (family phone)."""
+        if self._state.adding:
+            return  # a brand-new Person has no login yet
+        if getattr(self, "_loaded_mobile", None) == self.mobile:
+            return  # mobile unchanged since load — no query on ordinary saves
+        if not mobile_has_other_login(self.mobile, exclude_person_id=self.pk):
+            return
+        from django.apps import apps
+
+        User = apps.get_model("iam", "User")
+        if User.objects.filter(person_id=self.pk, is_active=True).exists():
+            raise ValidationError({"mobile": [MOBILE_LOGIN_TAKEN_MESSAGE]})
 
     def __str__(self) -> str:
         return f"{self.first_name} {self.last_name}"

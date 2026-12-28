@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchAllPages, useCursorList } from '../../../lib/pagination'
+import { parentApi } from '../../parent/api/parent'
 import {
   masterApi,
   studentApi,
@@ -42,10 +43,17 @@ export function useMyPayments(year?: number) {
   })
 }
 
-export function usePayOnlineQuote() {
+// No childId: the logged-in student's own fee. With childId: a parent
+// paying for that child (/parents/me/children/{id}/payments/pay-online/).
+export function usePayOnlineQuote(childId?: string) {
   return useQuery({
-    queryKey: ['students', 'me', 'payments', 'pay-online'],
-    queryFn: studentApi.payOnlineQuote,
+    queryKey: childId
+      ? ['parent', 'children', childId, 'payments', 'pay-online']
+      : ['students', 'me', 'payments', 'pay-online'],
+    queryFn: () => (childId ? parentApi.payOnlineQuote(childId) : studentApi.payOnlineQuote()),
+    // Changes only when a payment lands, and paying invalidates it — no
+    // need to refetch on every tab focus.
+    staleTime: 60_000,
   })
 }
 

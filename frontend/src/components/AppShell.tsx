@@ -146,9 +146,14 @@ export function AppShell() {
                 </Can>
               ))}
               {isParent && (
-                <NavLink to="/parent/children" className={linkClass}>
-                  My children
-                </NavLink>
+                <>
+                  <NavLink to="/parent/children" className={linkClass}>
+                    My children
+                  </NavLink>
+                  <NavLink to="/parent/payments" className={linkClass}>
+                    Payments
+                  </NavLink>
+                </>
               )}
               {isStudent && (
                 <>
@@ -209,13 +214,22 @@ export function AppShell() {
                 </Can>
               ))}
               {isParent && (
-                <NavLink
-                  to="/parent/children"
-                  className={mobileLinkClass}
-                  onClick={() => setMenuOpen(false)}
-                >
-                  My children
-                </NavLink>
+                <>
+                  <NavLink
+                    to="/parent/children"
+                    className={mobileLinkClass}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    My children
+                  </NavLink>
+                  <NavLink
+                    to="/parent/payments"
+                    className={mobileLinkClass}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Payments
+                  </NavLink>
+                </>
               )}
               {isStudent && (
                 <>

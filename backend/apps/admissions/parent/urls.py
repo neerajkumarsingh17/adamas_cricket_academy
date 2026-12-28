@@ -15,6 +15,16 @@ urlpatterns = [
         name="parent-child-payments",
     ),
     path(
+        "parents/me/children/<uuid:student_id>/payments/pay-online/",
+        views.ParentChildPayOnlineView.as_view(),
+        name="parent-child-pay-online",
+    ),
+    path(
+        "parents/me/children/<uuid:student_id>/payments/pay-online/<uuid:pk>/confirm/",
+        views.ParentChildPayOnlineConfirmView.as_view(),
+        name="parent-child-pay-online-confirm",
+    ),
+    path(
         "parents/me/documents/",
         views.ParentDocumentUploadView.as_view(),
         name="parent-documents",

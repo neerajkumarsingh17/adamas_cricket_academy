@@ -4,6 +4,7 @@ import { ApiError } from '../../../api/client'
 import { Button } from '../../../components/Button'
 import { formatMonth, formatRupees } from '../../../lib/dates'
 import { openGatewayCheckout } from '../../../lib/paymentGateways'
+import { parentApi } from '../../parent/api/parent'
 import { studentApi } from '../api/student'
 import { usePayOnlineQuote } from '../hooks/useStudents'
 
@@ -48,9 +49,12 @@ function monthRange(months: string[]) {
     : months.map(short).join(', ')
 }
 
-export function PayOnlineAction() {
+// `childId` set = a parent paying for that child (ParentPaymentsPage,
+// ParentChildDetailPage) — same window, the child's months and fee. Render
+// it with `key={childId}` so switching child resets the selection.
+export function PayOnlineAction({ childId }: { childId?: string } = {}) {
   const queryClient = useQueryClient()
-  const quote = usePayOnlineQuote()
+  const quote = usePayOnlineQuote(childId)
   // How many unpaid months, counted from the earliest, are selected.
   // Months are paid strictly in order, so a selection is always "the next
   // N unpaid months" — never a pick-and-mix. Null = not touched yet.
@@ -97,9 +101,15 @@ export function PayOnlineAction() {
     setError(null)
     setPaid(null)
     try {
-      const started = await studentApi.payOnlineStart(chosenSorted)
+      const started = childId
+        ? await parentApi.payOnlineStart(childId, chosenSorted)
+        : await studentApi.payOnlineStart(chosenSorted)
       const result = await openGatewayCheckout(started.checkout.gateway, started.checkout.options)
-      await studentApi.payOnlineConfirm(started.online_payment.id, result.payload)
+      if (childId) {
+        await parentApi.payOnlineConfirm(childId, started.online_payment.id, result.payload)
+      } else {
+        await studentApi.payOnlineConfirm(started.online_payment.id, result.payload)
+      }
       const years = new Set(chosenSorted.map((m) => m.slice(0, 4)))
       setPaid(
         `${formatRupees(total)} received for ${monthRange(chosenSorted)}. ` +
@@ -108,7 +118,9 @@ export function PayOnlineAction() {
             : 'Receipts and invoices are in the history below.'),
       )
       setCount(0)
-      await queryClient.invalidateQueries({ queryKey: ['students', 'me', 'payments'] })
+      await queryClient.invalidateQueries({
+        queryKey: childId ? ['parent', 'children', childId, 'payments'] : ['students', 'me', 'payments'],
+      })
     } catch (e) {
       setError(
         e instanceof ApiError || e instanceof Error

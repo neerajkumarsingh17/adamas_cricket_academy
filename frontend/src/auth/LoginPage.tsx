@@ -30,8 +30,12 @@ export function LoginPage() {
   const [mode, setMode] = useState<Mode>('password')
 
   if (status === 'authenticated') {
+    // OTP logins are parents/students: the page they were on before (often
+    // a staff URL from an earlier session) is usually one they can't open,
+    // so they always start from their own dashboard.
     const from = (location.state as { from?: Location })?.from
-    return <Navigate to={from?.pathname ?? '/dashboard'} replace />
+    const target = mode === 'otp' ? '/dashboard' : (from?.pathname ?? '/dashboard')
+    return <Navigate to={target} replace />
   }
 
   return (
