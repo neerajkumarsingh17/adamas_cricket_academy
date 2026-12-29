@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Batch, BatchEnrollment, Coach, TrainingSession
+from .models import Batch, BatchEnrollment, BatchType, Coach, TrainingSession
 
 
 class CoachSerializer(serializers.ModelSerializer):
@@ -32,6 +32,7 @@ class BatchSerializer(serializers.ModelSerializer):
     # see that annotation's own comment for why.
     enrolled_count = serializers.IntegerField(read_only=True)
     seats_available = serializers.SerializerMethodField()
+    needs_attendance = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Batch
@@ -49,8 +50,10 @@ class BatchSerializer(serializers.ModelSerializer):
             "weekdays",
             "start_time",
             "end_time",
+            "batch_type",
+            "session",
             "monthly_fee",
-            "residential_monthly_fee",
+            "needs_attendance",
             "is_active",
             "enrolled_count",
             "seats_available",
@@ -79,8 +82,9 @@ class BatchWriteSerializer(serializers.ModelSerializer):
             "weekdays",
             "start_time",
             "end_time",
+            "batch_type",
+            "session",
             "monthly_fee",
-            "residential_monthly_fee",
             "is_active",
         ]
 
@@ -91,6 +95,47 @@ class BatchWriteSerializer(serializers.ModelSerializer):
         fields["branch"].required = self.instance is None
         fields["branch"].allow_null = False
         return fields
+
+    def _validate_identity(self, attrs) -> None:
+        """branch + type + session + name (case-insensitive) is unique — a
+        clear 400 here rather than the DB constraint's IntegrityError (500).
+        And a batch with students can't switch type under them."""
+        instance = self.instance
+
+        def value(field):
+            return attrs.get(field, getattr(instance, field, None) if instance else None)
+
+        name = (value("name") or "").strip()
+        clash = Batch.objects.filter(
+            branch=value("branch"),
+            batch_type=value("batch_type"),
+            session=value("session"),
+            name__iexact=name,
+        )
+        if instance is not None:
+            clash = clash.exclude(pk=instance.pk)
+        if name and clash.exists():
+            raise serializers.ValidationError(
+                {
+                    "name": [
+                        "A batch with this name already exists for this branch, type and session."
+                    ]
+                }
+            )
+
+        if (
+            instance is not None
+            and "batch_type" in attrs
+            and attrs["batch_type"] != instance.batch_type
+            and instance.enrollments.filter(is_active=True).exists()
+        ):
+            raise serializers.ValidationError(
+                {
+                    "batch_type": [
+                        "This batch has enrolled students — move them out before changing its type."
+                    ]
+                }
+            )
 
     def validate_branch(self, branch):
         if not branch.is_active:
@@ -113,6 +158,7 @@ class BatchWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        self._validate_identity(attrs)
         capacity = attrs.get("capacity", getattr(self.instance, "capacity", None))
         if self.instance is not None and capacity is not None:
             active_enrollments = self.instance.enrollments.filter(is_active=True).count()
@@ -210,3 +256,21 @@ class CancelSessionSerializer(serializers.Serializer):
     """POST /sessions/{id}/cancel/ body."""
 
     reason = serializers.CharField()
+
+
+class FeeSuggestionQuerySerializer(serializers.Serializer):
+    branch = serializers.UUIDField()
+    batch_type = serializers.ChoiceField(choices=BatchType.choices)
+    weekdays = serializers.RegexField(
+        r"^[1-7](,[1-7])*$", required=False, allow_blank=True, default=""
+    )
+
+
+class FeeSuggestionSerializer(serializers.Serializer):
+    """The branch fee chart's monthly fee for a batch's type + package
+    (days a week = how many weekdays it trains). `monthly_fee` is null when
+    the chart has no matching row — the form then leaves the fee empty."""
+
+    monthly_fee = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    days_per_week = serializers.IntegerField(allow_null=True)
+    fee_source = serializers.CharField(allow_null=True)

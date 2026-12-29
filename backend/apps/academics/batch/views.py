@@ -13,13 +13,15 @@ from apps.core.views import ModuleScopedViewSet
 
 from . import services
 from .filters import BatchEnrollmentFilter, TrainingSessionFilter
-from .models import Batch, BatchEnrollment, Coach, TrainingSession
+from .models import Batch, BatchEnrollment, BatchType, Coach, TrainingSession
 from .serializers import (
     BatchEnrollmentSerializer,
     BatchSerializer,
     BatchWriteSerializer,
     CoachSerializer,
     EnrolSerializer,
+    FeeSuggestionQuerySerializer,
+    FeeSuggestionSerializer,
     TrainingSessionSerializer,
     TransferSerializer,
 )
@@ -63,6 +65,7 @@ class BatchViewSet(ModuleScopedViewSet):
         "update": "batch_admin",
         "partial_update": "batch_admin",
         "destroy": "batch_admin",
+        "fee_suggestion": "batch_admin",
     }
     serializer_class = BatchSerializer
     queryset = (
@@ -103,6 +106,40 @@ class BatchViewSet(ModuleScopedViewSet):
         batch = self.get_object()
         services.delete_batch(batch)
         return Response(status=204)
+
+    @extend_schema(parameters=[FeeSuggestionQuerySerializer], responses=FeeSuggestionSerializer)
+    @action(detail=False, methods=["get"], url_path="fee-suggestion")
+    def fee_suggestion(self, request):
+        """GET /batches/fee-suggestion/?branch=&batch_type=&weekdays=1,3,5 —
+        the monthly fee the branch's fee chart sets for this kind of batch,
+        to pre-fill the batch form (still editable there). Residential is
+        "all days"; non-residential uses the number of weekdays as the
+        package. Indian-origin price, the chart's default."""
+        from apps.core.models import Branch
+        from apps.core.services.fees import fee_structure_for
+
+        query = FeeSuggestionQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        branch = get_object_or_404(Branch, pk=params["branch"])
+        residential = params["batch_type"] == BatchType.RESIDENTIAL
+        days = len(set(filter(None, params["weekdays"].split(",")))) or None
+        row = fee_structure_for(
+            residential=residential, days_per_week=None if residential else days, branch=branch
+        )
+        return Response(
+            FeeSuggestionSerializer(
+                {
+                    "monthly_fee": row.monthly_fee if row else None,
+                    "days_per_week": None if residential else days,
+                    "fee_source": (
+                        f"{branch.name} fee chart" if row.branch_id else "Academy fee chart"
+                    )
+                    if row
+                    else None,
+                }
+            ).data
+        )
 
     @extend_schema(request=EnrolSerializer, responses=BatchEnrollmentSerializer)
     @action(detail=True, methods=["post"], verb="add")

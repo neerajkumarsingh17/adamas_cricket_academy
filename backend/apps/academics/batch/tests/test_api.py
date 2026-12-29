@@ -85,8 +85,9 @@ def _create_payload(**overrides):
         "weekdays": "1,3,5",
         "start_time": "16:00:00",
         "end_time": "18:00:00",
+        "batch_type": "non_residential",
+        "session": "evening",
         "monthly_fee": "3500.00",
-        "residential_monthly_fee": "12000.00",
         "is_active": True,
     }
     payload.update(overrides)
@@ -104,24 +105,72 @@ def test_administration_can_create_a_batch(api_client, seeded_roles):
     assert response.data["name"] == "U-14 Evening"
     assert response.data["seats_available"] == 20
     assert response.data["monthly_fee"] == "3500.00"
-    assert response.data["residential_monthly_fee"] == "12000.00"
+    assert response.data["batch_type"] == "non_residential"
+    assert response.data["session"] == "evening"
+    assert response.data["needs_attendance"] is True
 
 
 @pytest.mark.django_db
-def test_creating_a_batch_without_a_residential_fee_is_refused(api_client, seeded_roles):
+@pytest.mark.parametrize("field", ["monthly_fee", "batch_type", "session"])
+def test_monthly_fee_type_and_session_are_required(api_client, seeded_roles, field):
     user = _user_with_role("administration")
     api_client.force_authenticate(user)
     payload = _create_payload()
-    del payload["residential_monthly_fee"]
+    del payload[field]
 
     response = api_client.post("/api/v1/batches/", payload, format="json")
 
     assert response.status_code == 400
-    assert "residential_monthly_fee" in response.data["field_errors"]
+    assert field in response.data["field_errors"]
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("field", ["monthly_fee", "residential_monthly_fee"])
+def test_a_residential_batch_needs_only_the_one_monthly_fee(api_client, seeded_roles):
+    user = _user_with_role("administration")
+    api_client.force_authenticate(user)
+
+    response = api_client.post(
+        "/api/v1/batches/",
+        _create_payload(batch_type="residential", monthly_fee="12000.00"),
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["needs_attendance"] is False
+
+
+@pytest.mark.django_db
+def test_same_branch_type_session_and_name_is_refused_case_insensitively(api_client, seeded_roles):
+    user = _user_with_role("administration")
+    api_client.force_authenticate(user)
+    first = _create_payload(name="Morning A", session="morning")
+    assert api_client.post("/api/v1/batches/", first, format="json").status_code == 201
+
+    clash = {**first, "name": "morning a"}
+    response = api_client.post("/api/v1/batches/", clash, format="json")
+
+    assert response.status_code == 400
+    assert "name" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "change",
+    [{"session": "evening"}, {"batch_type": "residential"}, {"name": "Morning B"}],
+)
+def test_changing_session_type_or_name_makes_it_a_different_batch(api_client, seeded_roles, change):
+    user = _user_with_role("administration")
+    api_client.force_authenticate(user)
+    first = _create_payload(name="Morning A", session="morning")
+    api_client.post("/api/v1/batches/", first, format="json")
+
+    response = api_client.post("/api/v1/batches/", {**first, **change}, format="json")
+
+    assert response.status_code == 201, response.data
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["monthly_fee"])
 @pytest.mark.parametrize("value", ["-100.00", "0.00", "0"])
 def test_creating_a_batch_with_a_non_positive_fee_is_refused(
     api_client, seeded_roles, field, value
@@ -336,3 +385,138 @@ def test_master_branches_lists_active_branches_default_first(api_client, seeded_
 
     assert response.status_code == 200
     assert [b["name"] for b in response.data] == ["AU", "Zeta"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "batch_type,residential", [("residential", False), ("non_residential", True)]
+)
+def test_a_student_can_only_join_a_batch_of_their_own_type(
+    api_client, seeded_roles, batch_type, residential
+):
+    api_client.force_authenticate(_user_with_role("administration"))
+    batch = BatchFactory(batch_type=batch_type)
+    student = StudentFactory(residential=residential)
+
+    response = api_client.post(
+        f"/api/v1/batches/{batch.id}/enrol/",
+        {"student": str(student.id), "from_date": "2026-04-01"},
+    )
+
+    assert response.status_code == 409
+    assert response.data["code"] == "batch_type_mismatch"
+
+
+@pytest.mark.django_db
+def test_a_residential_student_joins_a_residential_batch(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    batch = BatchFactory(batch_type="residential")
+    student = StudentFactory(residential=True)
+
+    response = api_client.post(
+        f"/api/v1/batches/{batch.id}/enrol/",
+        {"student": str(student.id), "from_date": "2026-04-01"},
+    )
+
+    assert response.status_code == 201, response.data
+
+
+@pytest.mark.django_db
+def test_a_batch_with_students_cannot_switch_type(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    batch = BatchFactory(batch_type="non_residential")
+    BatchEnrollmentFactory(batch=batch, student=StudentFactory(residential=False))
+
+    response = api_client.patch(
+        f"/api/v1/batches/{batch.id}/", {"batch_type": "residential"}, format="json"
+    )
+
+    assert response.status_code in (400, 409)
+
+
+@pytest.mark.django_db
+def test_residential_batches_take_no_attendance(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+    residential = TrainingSessionFactory(batch=BatchFactory(batch_type="residential"))
+    day = TrainingSessionFactory(batch=BatchFactory(batch_type="non_residential"))
+
+    assert api_client.get(f"/api/v1/sessions/{residential.id}/roster/").status_code == 404
+    assert api_client.get(f"/api/v1/sessions/{day.id}/roster/").status_code == 200
+    report = api_client.get(f"/api/v1/batches/{residential.batch_id}/attendance-report/")
+    assert report.status_code == 404
+
+
+def _fee_suggestion(api_client, **params):
+    from urllib.parse import urlencode
+
+    return api_client.get(f"/api/v1/batches/fee-suggestion/?{urlencode(params)}")
+
+
+@pytest.mark.django_db
+def test_fee_suggestion_uses_the_branch_chart_package_for_the_weekdays(api_client, seeded_roles):
+    from apps.core.tests.factories import FeeStructureFactory
+
+    api_client.force_authenticate(_user_with_role("administration"))
+    branch = BranchFactory()
+    FeeStructureFactory(branch=None, days_per_week=3, monthly_fee="3000.00")
+    FeeStructureFactory(branch=branch, days_per_week=3, monthly_fee="3300.00")
+    FeeStructureFactory(branch=branch, days_per_week=5, monthly_fee="4500.00")
+
+    response = _fee_suggestion(
+        api_client, branch=branch.id, batch_type="non_residential", weekdays="1,3,5"
+    )
+
+    assert response.status_code == 200, response.data
+    assert response.data["monthly_fee"] == "3300.00"
+    assert response.data["days_per_week"] == 3
+    assert branch.name in response.data["fee_source"]
+
+
+@pytest.mark.django_db
+def test_fee_suggestion_for_residential_ignores_weekdays(api_client, seeded_roles):
+    from apps.core.tests.factories import FeeStructureFactory
+
+    api_client.force_authenticate(_user_with_role("administration"))
+    branch = BranchFactory()
+    FeeStructureFactory(
+        branch=branch, seat_type="residential", days_per_week=None, monthly_fee="12000.00"
+    )
+
+    response = _fee_suggestion(
+        api_client, branch=branch.id, batch_type="residential", weekdays="1,2"
+    )
+
+    assert response.data["monthly_fee"] == "12000.00"
+    assert response.data["days_per_week"] is None
+
+
+@pytest.mark.django_db
+def test_fee_suggestion_is_null_when_the_chart_has_no_row(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    response = _fee_suggestion(
+        api_client, branch=BranchFactory().id, batch_type="non_residential", weekdays="1"
+    )
+
+    assert response.status_code == 200
+    assert response.data["monthly_fee"] is None
+
+
+@pytest.mark.django_db
+def test_fee_suggestion_rejects_a_bad_query(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    response = _fee_suggestion(api_client, branch=BranchFactory().id, batch_type="hostel")
+
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_fee_suggestion_is_refused_without_batch_admin_view(api_client, seeded_roles):
+    api_client.force_authenticate(_user_with_role("student"))
+
+    response = _fee_suggestion(
+        api_client, branch=BranchFactory().id, batch_type="non_residential", weekdays="1"
+    )
+
+    assert response.status_code == 403

@@ -21,7 +21,9 @@ from apps.people.models import Relationship
 from apps.people.tests.factories import PersonFactory
 
 
-def _ready_for_approval_admission(*, full_name: str, date_of_birth, guardian_mobile: str):
+def _ready_for_approval_admission(
+    *, full_name: str, date_of_birth, guardian_mobile: str, **intake_fields
+):
     # approve_admission() mirrors the verified AdmissionPayment into the
     # unified ledger (apps.finance.payment.services.admission_fee_paid),
     # which looks this code up by name — must exist before approval runs.
@@ -33,6 +35,7 @@ def _ready_for_approval_admission(*, full_name: str, date_of_birth, guardian_mob
         date_of_birth=date_of_birth,
         guardian_mobile=guardian_mobile,
         guardian_relationship=Relationship.FATHER,
+        **intake_fields,
     )
     mandatory_consent = ConsentTypeFactory(is_mandatory=True)
     admission_services.record_consents(
@@ -150,3 +153,63 @@ def test_approval_creates_a_new_guardian_person_for_a_first_time_family():
     assert guardian_person.date_of_birth == datetime.date(1985, 3, 10)
     assert guardian_person.gender == "F"
     assert guardian_person.mobile == "+919800009999"
+
+
+@pytest.mark.django_db
+def test_a_residential_seat_chosen_in_the_wizard_makes_a_residential_student():
+    """The wizard records the seat only as intake.admission_category —
+    Admission.residential stays False. Approval must still produce a
+    residential student (R code, residential=True), not NR."""
+    from apps.admissions.admission.models import AdmissionCategory
+
+    admission = _ready_for_approval_admission(
+        full_name="Aarav Sen",
+        date_of_birth=datetime.date(2012, 1, 5),
+        guardian_mobile="+919800000011",
+        admission_category=AdmissionCategory.RESIDENTIAL,
+        days_per_week=None,
+        preferred_slot="",
+        local_guardian_name="Local Guardian",
+        local_guardian_mobile="+919800000012",
+    )
+    assert admission.residential is False  # what the wizard leaves behind
+
+    student = services.approve_admission(admission, user=UserFactory())
+
+    assert student.residential is True
+    assert student.student_code.endswith("R") and not student.student_code.endswith("NR")
+    admission.refresh_from_db()
+    assert admission.residential is True
+
+
+@pytest.mark.django_db
+def test_switching_the_wizard_seat_keeps_admission_residential_in_step(seeded_roles):
+    from rest_framework.test import APIClient
+
+    from apps.iam.models import Role, UserRole
+
+    admin = UserFactory(person=PersonFactory())
+    UserRole.objects.create(
+        user=admin,
+        role=Role.objects.get(code="administration"),
+        valid_from=datetime.date(2020, 1, 1),
+    )
+    client = APIClient()
+    client.force_authenticate(admin)
+    intake = AdmissionIntakeFactory()
+
+    response = client.patch(
+        f"/api/v1/admissions/{intake.admission_id}/",
+        {
+            "admission_category": "residential",
+            "days_per_week": None,
+            "preferred_slot": "",
+            "local_guardian_name": "Local Guardian",
+            "local_guardian_mobile": "+919800000012",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200, response.data
+    intake.admission.refresh_from_db()
+    assert intake.admission.residential is True
