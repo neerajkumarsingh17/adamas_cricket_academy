@@ -109,6 +109,12 @@ def request_otp(mobile: str, *, send: bool = True) -> None:
     """
     if not send:
         _enforce_rate_limit(mobile)
+        # Logged (last 4 digits only) so "OTP sent but no SMS / nothing
+        # at MSG91" is diagnosable from the server log.
+        logger.info(
+            "OTP request for ******%s: no single active login on this number — no SMS sent.",
+            mobile[-4:],
+        )
         return
     if _uses_msg91(mobile):
         _enforce_rate_limit(mobile)
