@@ -207,6 +207,12 @@ LOGGING = {
     },
 }
 
+# nginx terminates TLS and always sets X-Forwarded-Proto (overwriting any
+# client-supplied value), so Django can tell the original request was HTTPS.
+# Without this, SECURE_SSL_REDIRECT loops and absolute URLs (pagination
+# `next`, presigned callbacks) come out as http://.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 # Login OTP (apps.iam.services). "console" generates the code locally and
 # logs it; "msg91" has MSG91 generate, SMS and verify it (apps.iam.msg91).
 OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")
