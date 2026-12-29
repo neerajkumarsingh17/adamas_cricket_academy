@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/useAuth'
+import { Can } from '../../../components/Can'
+import { CricketBall } from '../../../components/CricketMotifs'
+import { MyDocumentsCard } from '../../document/components/MyDocumentsCard'
 import { DashboardCard } from '../components/DashboardCard'
 import { Tile } from '../components/Tile'
 import { useDashboard } from '../hooks/useDashboard'
@@ -98,6 +101,11 @@ function DashboardBody() {
           <Tile key={tile.key} tile={tile} />
         ))}
       </div>
+      {data.role === 'student' && (
+        <Can module="documents" verb="view">
+          <MyDocumentsCard />
+        </Can>
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {data.cards.map((card) => (
           <DashboardCard key={card.key} card={card} />
@@ -118,13 +126,9 @@ function CricketMotif({ className }: { className?: string }) {
       <rect x="124" y="90" width="9" height="82" rx="4" fill="currentColor" />
       <rect x="68" y="82" width="30" height="6" rx="3" fill="currentColor" />
       <rect x="99" y="82" width="30" height="6" rx="3" fill="currentColor" />
-      <circle cx="158" cy="48" r="24" fill="currentColor" fillOpacity="0.35" />
-      <path
-        d="M144 34c6 6 6 22 0 28M172 34c-6 6-6 22 0 28"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
+      <svg x="130" y="20" width="56" height="56">
+        <CricketBall fillOpacity={0.35} />
+      </svg>
     </svg>
   )
 }
@@ -137,15 +141,15 @@ export function HomePage() {
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
       <div className="mx-auto max-w-5xl">
-        <div className="relative mb-6 overflow-hidden rounded-xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-emerald-900 px-6 py-8 shadow-sm sm:px-10 sm:py-10">
-          <CricketMotif className="pointer-events-none absolute -right-4 -top-6 h-40 w-40 text-white/10 sm:h-52 sm:w-52" />
-          <CricketMotif className="pointer-events-none absolute -bottom-16 left-1/4 hidden h-40 w-40 -rotate-12 text-white/5 sm:block" />
+        <div className="relative mb-6 overflow-hidden rounded-xl bg-gradient-to-br from-blue-950 via-blue-900 to-slate-900 px-6 py-8 shadow-sm sm:px-10 sm:py-10">
+          <CricketMotif className="pointer-events-none absolute -right-4 -top-6 h-40 w-40 text-orange-400/20 sm:h-52 sm:w-52" />
+          <CricketMotif className="pointer-events-none absolute -bottom-16 left-1/4 hidden h-40 w-40 -rotate-12 text-orange-400/10 sm:block" />
           <div className="relative">
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">
+            <p className="text-xs font-semibold uppercase tracking-widest text-orange-400">
               Adamas Cricket Academy
             </p>
             <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Welcome, {displayName}</h1>
-            <p className="mt-1 text-sm text-emerald-100">
+            <p className="mt-1 text-sm text-blue-200">
               {roleCode ? (ROLE_LABELS[roleCode] ?? roleCode) : me?.login_id}
             </p>
           </div>

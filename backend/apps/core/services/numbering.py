@@ -7,12 +7,15 @@ never `Model.objects.count() + 1`, which races.
 ID Card numbering (`{student_code}-{issue_seq}`) is scoped per student, not
 a flat series, so it isn't part of this registry — the idcard app (T-801)
 handles it with its own counter, once it exists.
+
+Student codes are their own scheme too — {branch code}{0001}{R|NR}, one
+counter per branch shared by both types: see next_student_code() below.
 """
 
 import datetime
 from typing import NamedTuple
 
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 
 
 class _SeriesConfig(NamedTuple):
@@ -26,6 +29,10 @@ SERIES_FORMATS: dict[str, _SeriesConfig] = {
     "ADM": _SeriesConfig("core_numbering_adm_seq", 5),
     "ACA": _SeriesConfig("core_numbering_aca_seq", 4),
     "RCP": _SeriesConfig("core_numbering_rcp_seq", 5),
+    # apps.finance.payment.Payment's two-stage paper trail: PCF minted
+    # immediately on record, INV minted later on settlement.
+    "PCF": _SeriesConfig("core_numbering_pcf_seq", 5),
+    "INV": _SeriesConfig("core_numbering_inv_seq", 5),
 }
 
 
@@ -49,3 +56,40 @@ def next_number(series: str, **ctx: object) -> str:
 
     year_code = _financial_year_code()
     return f"{series}/{year_code}/{seq:0{config.digits}d}"
+
+
+def format_student_code(branch_code: str, number: int, *, residential: bool) -> str:
+    """AU + 1 + non-residential -> "AU0001NR"; residential -> "AU0001R".
+    Grows past four digits on its own (AU10000NR) rather than wrapping."""
+    return f"{branch_code.upper()}{number:04d}{'R' if residential else 'NR'}"
+
+
+def next_student_code(branch, *, residential: bool) -> str:
+    """The next student code at `branch`: the branch's one counter (shared
+    by residential and non-residential), the branch's code as stored in
+    the database (Django admin → Branches), and R/NR from `residential`.
+    The counter row is
+    locked (select_for_update) for the rest of the caller's transaction,
+    so concurrent approvals queue up instead of sharing a number —
+    CLAUDE.md rule 7, never count() + 1.
+    """
+    from apps.core.models import StudentCodeSequence
+
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                StudentCodeSequence.objects.get_or_create(branch=branch)
+        except IntegrityError:
+            pass  # created by a concurrent first approval — it exists now
+        # The branch code is read from the database here, in the same query
+        # that locks the counter — never from the `branch` object passed in,
+        # which may have been loaded before an admin edit to its code.
+        # of=("self",): lock only the counter row, not the branch.
+        sequence = (
+            StudentCodeSequence.objects.select_for_update(of=("self",))
+            .select_related("branch")
+            .get(branch=branch)
+        )
+        sequence.last_number += 1
+        sequence.save(update_fields=["last_number"])
+    return format_student_code(sequence.branch.code, sequence.last_number, residential=residential)

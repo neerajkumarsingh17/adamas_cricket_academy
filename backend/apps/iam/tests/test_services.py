@@ -47,8 +47,33 @@ def test_adding_a_second_role_to_an_existing_user_does_not_duplicate_the_user(se
 @pytest.mark.django_db
 def test_refuses_to_provision_a_second_user_on_a_mobile_already_in_use(seeded_roles):
     existing_person = PersonFactory(mobile="+919876500001")
-    get_or_create_user_for_person(existing_person, role_code="parent")
+    get_or_create_user_for_person(existing_person, role_code="student")
     colliding_person = PersonFactory(mobile="+919876500001")
 
     with pytest.raises(ValidationError):
         get_or_create_user_for_person(colliding_person, role_code="student")
+
+
+@pytest.mark.django_db
+def test_a_student_takes_over_a_parent_only_login_on_the_same_number(seeded_roles):
+    parent_person = PersonFactory(mobile="+919876500001")
+    parent_login, _ = get_or_create_user_for_person(parent_person, role_code="parent")
+    student_person = PersonFactory(mobile="+919876500001")
+
+    student_login, created = get_or_create_user_for_person(student_person, role_code="student")
+
+    parent_login.refresh_from_db()
+    assert created and student_login.login_id == "+919876500001"
+    assert parent_login.is_active is False
+    assert parent_login.login_id.startswith("+919876500001~superseded~")
+
+
+@pytest.mark.django_db
+def test_no_parent_login_on_a_number_a_student_login_holds(seeded_roles):
+    get_or_create_user_for_person(PersonFactory(mobile="+919876500001"), role_code="student")
+
+    user, created = get_or_create_user_for_person(
+        PersonFactory(mobile="+919876500001"), role_code="parent"
+    )
+
+    assert user is None and created is False

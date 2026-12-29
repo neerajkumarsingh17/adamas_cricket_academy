@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { Button } from './Button'
+import { CricketBall } from './CricketMotifs'
 
 // docs/06-conventions.md: "Every list view: loading skeleton, empty state,
 // error state. All three, every time." Centralised here so a feature page
@@ -30,6 +32,21 @@ export function AsyncBoundary<T>({
   if (isPending) return <>{skeleton}</>
 
   if (isError) {
+    // 404 is also what object-level authorisation returns for a record the
+    // user may not see (e.g. a parent opening another child's URL), so it
+    // gets a way out instead of a pointless "Try again".
+    if (error instanceof ApiError && error.status === 404) {
+      return (
+        <div className="rounded-lg border border-gray-200 bg-white p-6 text-center">
+          <p className="mb-3 text-sm text-gray-700">
+            This record doesn't exist or isn't available to your account.
+          </p>
+          <Link to="/dashboard">
+            <Button variant="secondary">Go to dashboard</Button>
+          </Link>
+        </div>
+      )
+    }
     const message = error instanceof ApiError ? error.message : 'Something went wrong.'
     return (
       <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
@@ -50,9 +67,18 @@ export function AsyncBoundary<T>({
   return <>{children(data)}</>
 }
 
+// A small cricket-ball mark — seam and all — rather than a generic empty-
+// box icon, so "nothing here yet" still reads as this app, not a
+// template. Used only here: one shared empty state, not sprinkled around
+// individual pages.
+function CricketBallIcon() {
+  return <CricketBall className="mx-auto mb-3 h-8 w-8 text-brand-300" />
+}
+
 export function DefaultEmptyState({ message }: { message: string }) {
   return (
     <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500">
+      <CricketBallIcon />
       {message}
     </div>
   )

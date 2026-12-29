@@ -1,8 +1,12 @@
 import { request } from '../../../api/client'
 import type { components } from '../../../api/types.gen'
+import { type PaymentHistoryResponse, yearQuery } from '../../payment/api/payment'
 
 export type Student = components['schemas']['Student']
 export type Person = components['schemas']['Person']
+export type SelfPayQuote = components['schemas']['SelfPayQuote']
+export type LedgerCheckoutResponse = components['schemas']['LedgerCheckoutResponse']
+export type OnlinePayment = components['schemas']['OnlinePayment']
 
 // apps.admissions.student.serializers.StudentStatusHistorySerializer —
 // hand-typed rather than generated: this action's response type isn't
@@ -106,6 +110,25 @@ export const studentApi = {
 
   statusHistory: (id: string) => request<StatusHistory[]>(`/students/${id}/status-history/`),
 
+  // GET /students/me/payments/ — self-service only ("me" always resolves
+  // to the logged-in user's own person; no id param). See MyPaymentsPage.
+  myPayments: (year?: number) =>
+    request<PaymentHistoryResponse>(`/students/me/payments/${yearQuery(year)}`),
+
+  // Paying this month's fee online (apps.finance.payment.self_pay). The
+  // amount is decided by the server; nothing about it is sent from here.
+  payOnlineQuote: () => request<SelfPayQuote>('/students/me/payments/pay-online/'),
+  payOnlineStart: (months: string[]) =>
+    request<LedgerCheckoutResponse>('/students/me/payments/pay-online/', {
+      method: 'POST',
+      body: JSON.stringify({ months }),
+    }),
+  payOnlineConfirm: (id: string, payload: Record<string, string>) =>
+    request<OnlinePayment>(`/students/me/payments/pay-online/${id}/confirm/`, {
+      method: 'POST',
+      body: JSON.stringify({ payload }),
+    }),
+
   changeStatus: (id: string, toStatus: string, reason: string) =>
     request<StatusChangeResult>(`/students/${id}/status/`, {
       method: 'POST',
@@ -129,7 +152,7 @@ export const studentApi = {
   grantLoginAccess: (id: string, mobile?: string) =>
     request<{ user_id: string; login_id: string; created: boolean }>(
       `/students/${id}/login-access/`,
-      { method: 'POST', body: JSON.stringify(mobile ? { mobile } : {}) }
+      { method: 'POST', body: JSON.stringify(mobile ? { mobile } : {}) },
     ),
 
   // The profile-completion form (Prompt G) — distinct from profile()
@@ -142,7 +165,31 @@ export const studentApi = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+
+  // GET/PATCH /students/{id}/accommodation/ — its own module (`residential`,
+  // not `students`/`student_profile`), see StudentAccommodationViewSet's
+  // docstring. A Student/Parent can only ever call accommodation(); the
+  // PATCH 403s for them server-side (no residential:edit grant at all).
+  accommodation: (id: string) => request<StudentAccommodation>(`/students/${id}/accommodation/`),
+
+  updateAccommodation: (id: string, body: StudentAccommodationInput) =>
+    request<StudentAccommodation>(`/students/${id}/accommodation/`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
 }
 
 export type StudentProfile = components['schemas']['StudentProfile']
 export type StudentProfileInput = components['schemas']['StudentProfileWrite']
+export type StudentAccommodation = components['schemas']['StudentAccommodation']
+export type StudentAccommodationInput = components['schemas']['PatchedStudentAccommodationWrite']
+
+// Reference data for the accommodation-assignment form's building picker —
+// each feature owns its own master-data fetches (features/batch/api/
+// batch.ts's masterApi does the same for age-categories/venues/coaches)
+// rather than cross-importing another feature's hooks.
+export type Building = components['schemas']['Building']
+
+export const masterApi = {
+  buildings: () => request<ListResponse<Building>>('/master/buildings/'),
+}

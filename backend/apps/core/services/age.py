@@ -24,9 +24,7 @@ def age_in_completed_years(dob: datetime.date, as_on: datetime.date) -> int:
 
 def category_for(dob: datetime.date, season: Season) -> AgeCategory:
     if season.age_cutoff_date is None:
-        raise ValidationError(
-            {"season": f"{season.code!r} has no age_cutoff_date configured."}
-        )
+        raise ValidationError({"season": f"{season.code!r} has no age_cutoff_date configured."})
 
     age = age_in_completed_years(dob, season.age_cutoff_date)
     category = (

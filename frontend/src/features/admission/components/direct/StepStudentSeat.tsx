@@ -1,5 +1,6 @@
 import { DerivedValue } from '../../../../components/DerivedValue'
 import { Field, inputClass } from '../../../../components/Field'
+import { isValidMobileLike } from '../../../../lib/mobile'
 import type { AdmissionIntakeInput, DirectAdmissionBootstrap } from '../../api/admission'
 import { Segmented } from './Segmented'
 
@@ -58,16 +59,32 @@ export function StepStudentSeat({
     !!intake.emergency_contact &&
     !!intake.guardian_mobile &&
     intake.emergency_contact === intake.guardian_mobile
-  const studentMatchesGuardian =
-    !!intake.student_mobile &&
-    !!intake.guardian_mobile &&
-    intake.student_mobile === intake.guardian_mobile
+  const studentMobileInvalid = !isValidMobileLike(intake.student_mobile ?? '')
+  const guardianMobileInvalid = !isValidMobileLike(intake.guardian_mobile ?? '')
+  const emergencyContactInvalid = !isValidMobileLike(intake.emergency_contact ?? '')
+  const localGuardianMobileInvalid = !isValidMobileLike(intake.local_guardian_mobile ?? '')
 
   return (
     <div className="space-y-8">
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-semibold text-[var(--ink)]">Seat</legend>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Branch" htmlFor="branch" error={err('branch')}>
+            <select
+              id="branch"
+              className={inputClass}
+              value={intake.branch ?? ''}
+              onChange={(e) => onField('branch', e.target.value)}
+            >
+              <option value="">Select a branch</option>
+              {bootstrap?.branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                  {branch.location_name ? ` — ${branch.location_name}` : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Season" htmlFor="season" error={err('season')}>
             <select
               id="season"
@@ -91,6 +108,16 @@ export function StepStudentSeat({
               onChange={setResidential}
             />
           </Field>
+          <Field label="Country" error={err('student_origin')}>
+            <Segmented
+              value={intake.student_origin ?? 'indian'}
+              options={[
+                { value: 'indian', label: 'India' },
+                { value: 'foreign', label: 'Foreigner' },
+              ]}
+              onChange={(v) => onField('student_origin', v)}
+            />
+          </Field>
         </div>
         {!isResidential && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -100,6 +127,7 @@ export function StepStudentSeat({
                 options={[
                   { value: '2', label: '2' },
                   { value: '3', label: '3' },
+                  { value: '5', label: '5' },
                 ]}
                 onChange={(v) => onField('days_per_week', Number(v))}
               />
@@ -213,7 +241,7 @@ export function StepStudentSeat({
             />
           </Field>
         </div>
-        <Field label="Student mobile (optional)" htmlFor="student_mobile" error={err('student_mobile')}>
+        <Field label="Student mobile" htmlFor="student_mobile" error={err('student_mobile')}>
           <input
             id="student_mobile"
             type="tel"
@@ -221,11 +249,11 @@ export function StepStudentSeat({
             value={intake.student_mobile ?? ''}
             onChange={(e) => onField('student_mobile', e.target.value)}
           />
-          <span className="mt-1 block text-xs text-[var(--ink-3)]">Leave blank for a minor</span>
-          {studentMatchesGuardian && (
-            <span className="mt-1 block text-xs text-red-600">
-              Must be different from the guardian's mobile.
-            </span>
+          <span className="mt-1 block text-xs text-[var(--ink-3)]">
+            Can be the same as the guardian's mobile.
+          </span>
+          {studentMobileInvalid && (
+            <span className="mt-1 block text-xs text-red-600">Not a valid mobile number.</span>
           )}
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -237,7 +265,11 @@ export function StepStudentSeat({
               onChange={(e) => onField('guardian_name', e.target.value)}
             />
           </Field>
-          <Field label="Relationship" htmlFor="guardian_relationship" error={err('guardian_relationship')}>
+          <Field
+            label="Relationship"
+            htmlFor="guardian_relationship"
+            error={err('guardian_relationship')}
+          >
             <select
               id="guardian_relationship"
               className={inputClass}
@@ -262,6 +294,9 @@ export function StepStudentSeat({
           <span className="mt-1 block text-xs text-[var(--ink-3)]">
             Becomes the parent portal login
           </span>
+          {guardianMobileInvalid && (
+            <span className="mt-1 block text-xs text-red-600">Not a valid mobile number.</span>
+          )}
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
@@ -294,7 +329,11 @@ export function StepStudentSeat({
             </select>
           </Field>
         </div>
-        <Field label="Emergency contact" htmlFor="emergency_contact" error={err('emergency_contact')}>
+        <Field
+          label="Emergency contact"
+          htmlFor="emergency_contact"
+          error={err('emergency_contact')}
+        >
           <input
             id="emergency_contact"
             type="tel"
@@ -305,6 +344,9 @@ export function StepStudentSeat({
           <span className="mt-1 block text-xs text-[var(--ink-3)]">
             Someone other than the guardian above
           </span>
+          {emergencyContactInvalid && (
+            <span className="mt-1 block text-xs text-red-600">Not a valid mobile number.</span>
+          )}
           {emergencyMatchesGuardian && (
             <span className="mt-1 block text-xs text-red-600">
               Must be someone other than the guardian above.
@@ -316,7 +358,11 @@ export function StepStudentSeat({
       {isResidential && (
         <fieldset className="space-y-4 border-l-[3px] border-[var(--accent)] pl-4">
           <legend className="mb-1 text-sm font-semibold text-[var(--ink)]">Residential</legend>
-          <Field label="Local guardian name" htmlFor="local_guardian_name" error={err('local_guardian_name')}>
+          <Field
+            label="Local guardian name"
+            htmlFor="local_guardian_name"
+            error={err('local_guardian_name')}
+          >
             <input
               id="local_guardian_name"
               className={inputClass}
@@ -324,7 +370,11 @@ export function StepStudentSeat({
               onChange={(e) => onField('local_guardian_name', e.target.value)}
             />
           </Field>
-          <Field label="Local guardian contact" htmlFor="local_guardian_mobile" error={err('local_guardian_mobile')}>
+          <Field
+            label="Local guardian contact"
+            htmlFor="local_guardian_mobile"
+            error={err('local_guardian_mobile')}
+          >
             <input
               id="local_guardian_mobile"
               type="tel"
@@ -332,6 +382,9 @@ export function StepStudentSeat({
               value={intake.local_guardian_mobile ?? ''}
               onChange={(e) => onField('local_guardian_mobile', e.target.value)}
             />
+            {localGuardianMobileInvalid && (
+              <span className="mt-1 block text-xs text-red-600">Not a valid mobile number.</span>
+            )}
           </Field>
         </fieldset>
       )}

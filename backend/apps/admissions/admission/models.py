@@ -8,7 +8,15 @@ from django.db.models import Sum
 
 from apps.admissions.enquiry.models import Enquiry, PlayingRole
 from apps.admissions.trial.models import PaymentStatus, TrialRegistration
-from apps.core.models import AgeCategory, AuditedModel, ConsentType, DocumentType, Programme, Season
+from apps.core.models import (
+    AgeCategory,
+    AuditedModel,
+    ConsentType,
+    DocumentType,
+    Programme,
+    Season,
+    StudentOrigin,
+)
 from apps.people.models import Gender, Person, Relationship
 
 
@@ -94,8 +102,12 @@ class Admission(AuditedModel):
         Programme, on_delete=models.PROTECT, null=True, blank=True, related_name="admissions"
     )
     residential = models.BooleanField(default=False)
+    # Filtered directly by AdmissionFilter on the admission pipeline
+    # listing, excluded-from on the "in progress" queue
+    # (AdmissionViewSet's next_actions view), and aggregated over in
+    # apps.core.services.dashboards' Count(filter=Q(step=...)).
     step = models.CharField(
-        max_length=20, choices=AdmissionStep.choices, default=AdmissionStep.DRAFT
+        max_length=20, choices=AdmissionStep.choices, default=AdmissionStep.DRAFT, db_index=True
     )
 
     # Renamed from `trial_waiver_reason` — there is no trial to waive on a
@@ -145,6 +157,10 @@ class Admission(AuditedModel):
                 name="admission_source_matches_enquiry_and_trial",
             ),
         ]
+        indexes = [
+            models.Index(fields=["created_at"], name="admission_created_idx"),
+            models.Index(fields=["step", "created_at"], name="admission_step_created_idx"),
+        ]
 
     def __str__(self) -> str:
         return self.application_no
@@ -152,8 +168,13 @@ class Admission(AuditedModel):
     @property
     def fee_total(self) -> Decimal:
         # Never a stored column — see apps.finance.fee.models.AdmissionFeeLine's
-        # docstring. Aggregate returns None on an empty queryset; a decimal
-        # zero, not None, is the correct "nothing collected yet" value.
+        # docstring. AdmissionViewSet's list annotates it for every row in
+        # one query; otherwise it's aggregated here. Aggregate returns None
+        # on an empty queryset; a decimal zero, not None, is the correct
+        # "nothing collected yet" value.
+        annotated = self.__dict__.get("annotated_fee_total")
+        if annotated is not None:
+            return Decimal(annotated)
         return self.fee_lines.aggregate(total=Sum("amount"))["total"] or Decimal("0")
 
     @property
@@ -191,9 +212,7 @@ class AdmissionChecklistItem(AuditedModel):
         return f"{self.admission}: {self.document_type}"
 
 
-_PIN_CODE_VALIDATOR = RegexValidator(
-    r"^[1-9][0-9]{5}$", "Enter a valid 6-digit PIN code."
-)
+_PIN_CODE_VALIDATOR = RegexValidator(r"^[1-9][0-9]{5}$", "Enter a valid 6-digit PIN code.")
 
 
 class AdmissionCategory(models.TextChoices):
@@ -204,6 +223,7 @@ class AdmissionCategory(models.TextChoices):
 class DaysPerWeek(models.IntegerChoices):
     TWO = 2, "2 days a week"
     THREE = 3, "3 days a week"
+    FIVE = 5, "5 days a week"
 
 
 class PreferredSlot(models.TextChoices):
@@ -222,11 +242,20 @@ class AdmissionIntake(AuditedModel):
     admission = models.OneToOneField(Admission, on_delete=models.CASCADE, related_name="intake")
 
     # Seat
+    # Nullable only for rows created before branches existed (the
+    # seed_direct_admission_masters command assigns those to the default
+    # branch) — required by clean() below for every new/edited intake.
+    branch = models.ForeignKey(
+        "core.Branch", on_delete=models.PROTECT, null=True, blank=True, related_name="intakes"
+    )
     season = models.ForeignKey(Season, on_delete=models.PROTECT, related_name="+")
     admission_category = models.CharField(max_length=16, choices=AdmissionCategory.choices)
     days_per_week = models.SmallIntegerField(choices=DaysPerWeek.choices, null=True, blank=True)
-    preferred_slot = models.CharField(
-        max_length=10, choices=PreferredSlot.choices, blank=True
+    preferred_slot = models.CharField(max_length=10, choices=PreferredSlot.choices, blank=True)
+    # Picks the price row in the fee chart (core.FeeStructure) together
+    # with admission_category and days_per_week.
+    student_origin = models.CharField(
+        "country", max_length=10, choices=StudentOrigin.choices, default=StudentOrigin.INDIAN
     )
 
     # Student
@@ -243,6 +272,9 @@ class AdmissionIntake(AuditedModel):
     city = models.CharField(max_length=80)
     state = models.CharField(max_length=80)
     pin_code = models.CharField(max_length=6, validators=[_PIN_CODE_VALIDATOR])
+    # blank=True only for rows created before it became mandatory — clean()
+    # requires it. May be the same number as the guardian's (a child
+    # without a phone of their own).
     student_mobile = models.CharField(max_length=16, blank=True)
     guardian_name = models.CharField(max_length=120)
     guardian_relationship = models.CharField(max_length=20, choices=Relationship.choices)
@@ -276,12 +308,32 @@ class AdmissionIntake(AuditedModel):
             if self.local_guardian_name or self.local_guardian_mobile:
                 errors["local_guardian_name"] = "Not applicable — this seat is non-residential."
 
+        # Format-validated here, not just left to normalize_mobile_e164()
+        # at approve_admission() time — that's much too late to give the
+        # guardian a chance to fix a typo, and previously surfaced as an
+        # unhandled 500 (a raw ValueError, not a DRF-recognised exception)
+        # instead of a field error on this form.
+        from apps.people.services import normalize_mobile_e164
+
+        for field_name, value in (
+            ("guardian_mobile", self.guardian_mobile),
+            ("student_mobile", self.student_mobile),
+            ("local_guardian_mobile", self.local_guardian_mobile),
+            ("emergency_contact", self.emergency_contact),
+        ):
+            if not value:
+                continue
+            try:
+                normalize_mobile_e164(value)
+            except ValueError:
+                errors[field_name] = "Not a valid mobile number."
+
         if self.guardian_mobile and self.emergency_contact == self.guardian_mobile:
-            errors["emergency_contact"] = (
-                "Must be someone other than the guardian above."
-            )
-        if self.student_mobile and self.student_mobile == self.guardian_mobile:
-            errors["student_mobile"] = "Must be different from the guardian's mobile."
+            errors["emergency_contact"] = "Must be someone other than the guardian above."
+        if not self.student_mobile:
+            errors["student_mobile"] = "Required."
+        if self.branch is None:
+            errors["branch"] = "Select the branch this admission is for."
 
         if not self.guardian_date_of_birth:
             errors["guardian_date_of_birth"] = "Required."

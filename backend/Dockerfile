@@ -22,7 +22,11 @@ FROM python:3.12-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system app && useradd --system --gid app --no-create-home app
+    && groupadd --system app \
+    && useradd --system --gid app --create-home --home-dir /home/app app
+# A real, writable $HOME: gunicorn's control server (27.x) writes there and
+# logged "Permission denied: '/home/app'" when the user had no home dir.
+ENV HOME=/home/app
 
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" \
@@ -32,7 +36,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 WORKDIR /app
 COPY . .
-RUN chown -R app:app /app
+# Pre-create staticfiles so a fresh named volume mounted here inherits app ownership.
+RUN mkdir -p /app/staticfiles && chown -R app:app /app
 
 USER app
 

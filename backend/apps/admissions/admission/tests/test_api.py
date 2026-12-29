@@ -190,7 +190,7 @@ def test_accounts_cannot_open_a_direct_admission(api_client, seeded_roles):
 
 @pytest.mark.django_db
 def test_administration_can_finalize_a_direct_admission_without_academy_head(
-    api_client, seeded_roles
+    api_client, seeded_roles, default_branch
 ):
     # Step 2.1 is the *only* forward path for a direct admission now — fee
     # first, then documents (admission/state.py's `_guard_documents_pending`
@@ -229,9 +229,7 @@ def test_administration_can_enable_portal_access_after_payment(api_client, seede
     admission_id = str(
         _create_old_style_direct_admission(requested_by=user, mobile="9876500005").id
     )
-    api_client.post(
-        f"/api/v1/admissions/{admission_id}/advance/", {"to_step": "fee_pending"}
-    )
+    api_client.post(f"/api/v1/admissions/{admission_id}/advance/", {"to_step": "fee_pending"})
     api_client.post(
         f"/api/v1/admissions/{admission_id}/record-payment/",
         {"reference": "UPI-REF-PORTAL", "amount": "5000.00", "payment_method": "upi"},
@@ -289,10 +287,13 @@ def test_candidate_can_fetch_their_own_in_progress_admission(api_client, seeded_
 
 
 @pytest.mark.django_db
-def test_administration_cannot_finalize_a_trial_based_admission(api_client, seeded_roles):
+def test_a_role_without_approve_cannot_finalize_a_trial_based_admission(api_client, seeded_roles):
     # The direct-admission bypass is scoped to admissions with no
-    # trial_registration — a trial-based admission still needs Academy
-    # Head's `approve` verb (docs/03-rbac.md), not Administration's `edit`.
+    # trial_registration — a trial-based admission still needs the
+    # `admission:approve` verb (docs/03-rbac.md), not just `edit`.
+    # Administration now holds approve by default, so the attempt is made
+    # as Sports Operations (view/add/edit only) after Administration has
+    # brought the admission up to the approval step.
     DocumentTypeFactory(code="school_id", is_mandatory_default=False, applies_to="admission")
     admin_user = _user_with_role("administration")
     api_client.force_authenticate(admin_user)
@@ -311,6 +312,7 @@ def test_administration_cannot_finalize_a_trial_based_admission(api_client, seed
         {"reference": "UPI-REF-TRIAL", "amount": "5000.00", "payment_method": "upi"},
     )
 
+    api_client.force_authenticate(_user_with_role("sports_ops"))
     response = api_client.post(f"/api/v1/admissions/{admission_id}/approve/")
 
     assert response.status_code == 403

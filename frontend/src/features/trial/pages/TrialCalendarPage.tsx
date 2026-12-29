@@ -5,7 +5,9 @@ import { Button } from '../../../components/Button'
 import { Can } from '../../../components/Can'
 import { Card } from '../../../components/Card'
 import { Field, inputClass } from '../../../components/Field'
+import { PageHeader } from '../../../components/PageHeader'
 import { useAgeCategories, useCreateSlot, useTrialSlots, useVenues } from '../hooks/useTrials'
+import { LoadMore } from '../../../components/LoadMore'
 
 function NewSlotForm({ onDone }: { onDone: () => void }) {
   const { data: venues } = useVenues()
@@ -86,20 +88,24 @@ function NewSlotForm({ onDone }: { onDone: () => void }) {
 }
 
 export function TrialCalendarPage() {
-  const { data, isPending, isError, error, refetch } = useTrialSlots()
+  const trialSlotsQuery = useTrialSlots()
+  const { data, isPending, isError, error, refetch } = trialSlotsQuery
   const [showForm, setShowForm] = useState(false)
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
       <div className="mx-auto max-w-4xl">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-xl font-semibold text-gray-900">Trial calendar</h1>
-          <Can module="trial" verb="add">
-            <Button variant="secondary" onClick={() => setShowForm((s) => !s)}>
-              {showForm ? 'Close' : 'New slot'}
-            </Button>
-          </Can>
-        </div>
+        <PageHeader
+          title="Trial calendar"
+          motif="bowling"
+          actions={
+            <Can module="trial" verb="add">
+              <Button variant="secondary" onClick={() => setShowForm((s) => !s)}>
+                {showForm ? 'Close' : 'New slot'}
+              </Button>
+            </Can>
+          }
+        />
 
         {showForm && <NewSlotForm onDone={() => setShowForm(false)} />}
 
@@ -137,6 +143,7 @@ export function TrialCalendarPage() {
             </div>
           )}
         </AsyncBoundary>
+        <LoadMore query={trialSlotsQuery} noun="slots" />
       </div>
     </div>
   )

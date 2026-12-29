@@ -28,8 +28,8 @@ export function StatusChangeDialog({
 
         {pendingNotice ? (
           <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-            This transition requires approval. An approval request has been raised — the status
-            will change once an authorised approver decides it.
+            This transition requires approval. An approval request has been raised — the status will
+            change once an authorised approver decides it.
           </div>
         ) : (
           <div className="space-y-3">
@@ -37,7 +37,11 @@ export function StatusChangeDialog({
               <input className={inputClass} value={currentStatus} disabled />
             </Field>
             <Field label="New status">
-              <select className={inputClass} value={toStatus} onChange={(e) => setToStatus(e.target.value)}>
+              <select
+                className={inputClass}
+                value={toStatus}
+                onChange={(e) => setToStatus(e.target.value)}
+              >
                 <option value="">Select…</option>
                 {STUDENT_STATUSES.filter((s) => s !== currentStatus).map((s) => (
                   <option key={s} value={s}>

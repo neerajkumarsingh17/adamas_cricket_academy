@@ -1,11 +1,44 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AsyncBoundary, DefaultEmptyState, RowSkeleton } from '../../../components/AsyncBoundary'
 import { Button } from '../../../components/Button'
 import { Card } from '../../../components/Card'
+import { PageHeader } from '../../../components/PageHeader'
 import { Pill } from '../../../components/Pill'
 import { DocumentPreviewLink, DocumentUploader } from '../../document/components/DocumentUploader'
 import { useOwnerDocuments } from '../../document/hooks/useDocuments'
-import { useMyChild } from '../hooks/useParent'
+import { Can } from '../../../components/Can'
+import { PaymentHistoryPanel } from '../../payment/components/PaymentHistoryPanel'
+import { PayOnlineAction } from '../../student/components/PayOnlineAction'
+import { useChildPayments, useMyChild } from '../hooks/useParent'
+
+function ChildPaymentsPanel({ studentId }: { studentId: string }) {
+  const [year, setYear] = useState<number | undefined>()
+  const { data, isPending, isError, error, refetch, isPlaceholderData } = useChildPayments(studentId, year)
+  return (
+    <AsyncBoundary
+      isPending={isPending}
+      isError={isError}
+      error={error}
+      data={data}
+      onRetry={() => void refetch()}
+      skeleton={<RowSkeleton rows={3} />}
+    >
+      {(d) => (
+        <PaymentHistoryPanel
+          data={d}
+          onYearChange={setYear}
+          isLoadingYear={isPlaceholderData}
+          currentMonthAction={
+            <Can module="payment_self" verb="add">
+              <PayOnlineAction key={studentId} childId={studentId} />
+            </Can>
+          }
+        />
+      )}
+    </AsyncBoundary>
+  )
+}
 
 function ChildDocumentsList({ studentId }: { studentId: string }) {
   const { data, isPending, isError, error, refetch } = useOwnerDocuments(studentId)
@@ -66,20 +99,19 @@ export function ParentChildDetailPage() {
         >
           {(p) => (
             <>
-              <div className="mb-6 flex items-center justify-between">
-                <div>
-                  <h1 className="text-xl font-semibold text-gray-900">
-                    {p.personal.first_name} {p.personal.last_name}
-                  </h1>
-                  <p className="text-sm text-gray-500">{p.academy.student_code}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Pill label={p.academy.status} />
-                  <Link to={`/students/${id}/profile-completion`}>
-                    <Button variant="secondary">Complete profile</Button>
-                  </Link>
-                </div>
-              </div>
+              <PageHeader
+                title={`${p.personal.first_name} ${p.personal.last_name}`}
+                subtitle={p.academy.student_code}
+                motif="batting"
+                actions={
+                  <>
+                    <Pill label={p.academy.status} />
+                    <Link to={`/students/${id}/profile-completion`}>
+                      <Button variant="secondary">Complete profile</Button>
+                    </Link>
+                  </>
+                }
+              />
 
               <Card className="mb-4">
                 <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
@@ -105,6 +137,11 @@ export function ParentChildDetailPage() {
               <Card className="mb-4">
                 <h3 className="mb-3 text-sm font-semibold text-gray-700">Documents</h3>
                 <ChildDocumentsList studentId={id as string} />
+              </Card>
+
+              <Card className="mb-4">
+                <h3 className="mb-3 text-sm font-semibold text-gray-700">Payments</h3>
+                <ChildPaymentsPanel studentId={id as string} />
               </Card>
 
               <Card>

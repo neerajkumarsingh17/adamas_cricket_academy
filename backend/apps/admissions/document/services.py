@@ -20,7 +20,7 @@ from rest_framework.exceptions import ValidationError
 from apps.admissions.admission.models import Admission
 from apps.people.models import Person, Staff
 
-from .models import Document, DocumentStatus
+from .models import Document, DocumentStatus, DocumentVersion
 from .state import DocumentStateMachine
 
 # docs/07-storage.md: "Allowed types only ... Nothing else", per-type size
@@ -28,6 +28,7 @@ from .state import DocumentStateMachine
 ALLOWED_MIME_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png", "image/webp"})
 MAX_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024
+
 
 # Magic-byte sniffing (docs/07-storage.md: "Sniff the content type from the
 # first bytes, do not trust the declared Content-Type"). No new dependency
@@ -143,6 +144,16 @@ def _get_first_bytes(key: str, n: int = 16) -> bytes:
     return response["Body"].read()
 
 
+def read_object(key: str) -> bytes:
+    """The whole object, server-side. Only for the rare case the server
+    itself has to consume a file (the ID card PDF embeds the student's
+    photo) — a browser always gets a presigned URL instead, never bytes
+    relayed through the API.
+    """
+    response = _s3_client().get_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=key)
+    return response["Body"].read()
+
+
 def presign_upload(
     *, document_type, owner_type: str, owner_id, filename: str, mime_type: str
 ) -> dict:
@@ -150,6 +161,7 @@ def presign_upload(
         raise ValidationError({"mime": f"Unsupported file type: {mime_type!r}"})
 
     owner_model = _owner_model(owner_type)
+    _assert_replaceable(_current_document(document_type, owner_model, owner_id))
     extension = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
     # docs/07-storage.md: "Filenames are always a fresh UUID, never the
     # user's filename" — a path-traversal bug otherwise.
@@ -172,6 +184,7 @@ def confirm_upload(
     s3_key: str,
     original_filename: str,
     mime_type: str,
+    user=None,
 ) -> Document:
     owner_model = _owner_model(owner_type)
     owner = owner_model.objects.filter(pk=owner_id).first()
@@ -195,19 +208,35 @@ def confirm_upload(
             {"mime": "The file's actual content does not match its declared type."}
         )
 
-    document = Document.objects.create(
-        document_type=document_type,
-        owner_content_type=ContentType.objects.get_for_model(owner_model),
-        owner_object_id=owner.pk,
-        s3_key=s3_key,
-        original_filename=original_filename,
-        mime_type=mime_type,
-        size_bytes=head["size"],
-        status=DocumentStatus.PENDING,
-    )
-    machine = DocumentStateMachine(document)
-    machine.apply(DocumentStatus.SUBMITTED)
-    document.save(update_fields=["status", "updated_at"])
+    existing = _current_document(document_type, owner_model, owner.pk, lock=True)
+    if existing is not None:
+        try:
+            _assert_replaceable(existing)
+        except ValidationError:
+            _delete_object(s3_key)
+            raise
+        document = _replace_file(
+            existing,
+            s3_key=s3_key,
+            original_filename=original_filename,
+            mime_type=mime_type,
+            size_bytes=head["size"],
+            user=user,
+        )
+    else:
+        document = Document.objects.create(
+            document_type=document_type,
+            owner_content_type=ContentType.objects.get_for_model(owner_model),
+            owner_object_id=owner.pk,
+            s3_key=s3_key,
+            original_filename=original_filename,
+            mime_type=mime_type,
+            size_bytes=head["size"],
+            status=DocumentStatus.PENDING,
+        )
+        machine = DocumentStateMachine(document)
+        machine.apply(DocumentStatus.SUBMITTED)
+        document.save(update_fields=["status", "updated_at"])
 
     # Link this upload to the matching AdmissionChecklistItem, if the
     # owner is (or belongs to) an Admission — this is what advances the
@@ -223,6 +252,117 @@ def confirm_upload(
             admission__person=owner, document_type=document_type
         ).update(document=document, status=DocumentStatus.SUBMITTED)
 
+    return document
+
+
+def own_documents(person_id, *, queryset=None) -> list[Document]:
+    """A person's own documents — on their Person, their Student record(s)
+    and their Admission(s), since admission paperwork stays attached to the
+    Admission after approval — newest file per document type, by type name.
+    """
+    from django.db.models import Q
+
+    from apps.admissions.student.models import Student
+
+    if person_id is None:
+        return []
+    ct = ContentType.objects.get_for_model
+    base = queryset if queryset is not None else Document.objects.select_related("document_type")
+    documents = base.filter(
+        Q(owner_content_type=ct(Person), owner_object_id=person_id)
+        | Q(
+            owner_content_type=ct(Student),
+            owner_object_id__in=Student.objects.filter(person_id=person_id).values("id"),
+        )
+        | Q(
+            owner_content_type=ct(Admission),
+            owner_object_id__in=Admission.objects.filter(person_id=person_id).values("id"),
+        )
+    ).order_by("document_type__name", "-created_at")
+    latest: dict = {}
+    for document in documents:
+        latest.setdefault(document.document_type_id, document)
+    return list(latest.values())
+
+
+VERIFIED_LOCKED_MESSAGE = "This document has been verified and can no longer be changed."
+
+
+def _current_document(document_type, owner_model, owner_id, *, lock: bool = False):
+    """The one live Document of this type for this owner — the newest, if
+    older data left more than one behind (uploads before in-place
+    replacement existed created a fresh row each time).
+    """
+    queryset = Document.objects.filter(
+        document_type=document_type,
+        owner_content_type=ContentType.objects.get_for_model(owner_model),
+        owner_object_id=owner_id,
+    ).order_by("-created_at")
+    if lock:
+        queryset = queryset.select_for_update()
+    return queryset.first()
+
+
+def _assert_replaceable(document: Document | None) -> None:
+    """A verified document is final: the owner (and the desk) can view it
+    but not swap the file underneath the verification. Anything else —
+    submitted and awaiting review, rejected, expired — can be re-uploaded.
+    """
+    if document is not None and document.status == DocumentStatus.VERIFIED:
+        raise ValidationError({"detail": VERIFIED_LOCKED_MESSAGE}, code="document_verified")
+
+
+def _replace_file(
+    document: Document,
+    *,
+    s3_key: str,
+    original_filename: str,
+    mime_type: str,
+    size_bytes: int,
+    user,
+) -> Document:
+    """docs/04-state-machines.md section 4: a re-upload moves the *same*
+    Document back to `submitted` (rejected -> submitted, expired ->
+    submitted; a still-submitted one just gets the new file). The file it
+    replaces is kept as a DocumentVersion so the verifier can still see
+    what was there before.
+    """
+    from django.db.models import Max
+
+    last_no = document.versions.aggregate(n=Max("version_no"))["n"] or 0
+    DocumentVersion.objects.create(
+        document=document,
+        version_no=last_no + 1,
+        s3_key=document.s3_key,
+        original_filename=document.original_filename,
+        mime_type=document.mime_type,
+        size_bytes=document.size_bytes,
+        uploaded_by=user if getattr(user, "is_authenticated", False) else None,
+    )
+    if document.status != DocumentStatus.SUBMITTED:
+        DocumentStateMachine(document).apply(DocumentStatus.SUBMITTED, user=user)
+    document.s3_key = s3_key
+    document.original_filename = original_filename
+    document.mime_type = mime_type
+    document.size_bytes = size_bytes
+    document.rejection_reason = ""
+    document.expires_on = None
+    document.verified_by = None
+    document.verified_at = None
+    document.save(
+        update_fields=[
+            "status",
+            "verified_by",
+            "verified_at",
+            "s3_key",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "rejection_reason",
+            "expires_on",
+            "updated_at",
+        ]
+    )
     return document
 
 

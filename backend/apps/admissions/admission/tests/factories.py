@@ -16,6 +16,7 @@ from apps.admissions.admission.models import (
 from apps.admissions.enquiry.tests.factories import EnquiryFactory
 from apps.core.tests.factories import (
     AgeCategoryFactory,
+    BranchFactory,
     ConsentTypeFactory,
     DocumentTypeFactory,
     ProgrammeFactory,
@@ -58,6 +59,7 @@ class AdmissionIntakeFactory(DjangoModelFactory):
         model = AdmissionIntake
 
     admission = factory.SubFactory(DirectAdmissionFactory)
+    branch = factory.SubFactory(BranchFactory)
     season = factory.SubFactory(SeasonFactory)
     admission_category = AdmissionCategory.NON_RESIDENTIAL
     days_per_week = DaysPerWeek.THREE
@@ -74,6 +76,7 @@ class AdmissionIntakeFactory(DjangoModelFactory):
     pin_code = "700001"
     guardian_name = "Guardian Name"
     guardian_relationship = Relationship.FATHER
+    student_mobile = "+919800000004"
     guardian_mobile = "+919800000001"
     guardian_date_of_birth = datetime.date(1985, 3, 10)
     guardian_gender = Gender.FEMALE

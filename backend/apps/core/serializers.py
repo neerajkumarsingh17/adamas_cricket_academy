@@ -4,10 +4,13 @@ from .models import (
     AgeCategory,
     ApprovalRequest,
     AssessmentCriterion,
+    Branch,
+    Building,
     ConsentType,
     DocumentType,
     EnquirySource,
     FeeHead,
+    PaymentType,
     Programme,
     Season,
     TrainingType,
@@ -94,9 +97,32 @@ class AgeCategorySerializer(serializers.ModelSerializer):
         fields = ["id", "code", "name", "min_age", "max_age", "as_on_date_rule", "is_active"]
 
 
+class BranchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Branch
+        fields = [
+            "id",
+            "code",
+            "name",
+            "location_name",
+            "address",
+            "contact_number",
+            "description",
+            "active_from",
+            "is_active",
+            "is_default",
+        ]
+
+
 class VenueSerializer(serializers.ModelSerializer):
     class Meta:
         model = Venue
+        fields = ["id", "code", "name", "address", "is_active"]
+
+
+class BuildingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Building
         fields = ["id", "code", "name", "address", "is_active"]
 
 
@@ -136,6 +162,12 @@ class FeeHeadSerializer(serializers.ModelSerializer):
     class Meta:
         model = FeeHead
         fields = ["id", "code", "label", "is_mandatory", "display_order", "applies_to", "is_active"]
+
+
+class PaymentTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentType
+        fields = ["id", "code", "label", "is_recurring", "display_order", "is_active"]
 
 
 class ConsentTypeSerializer(serializers.ModelSerializer):

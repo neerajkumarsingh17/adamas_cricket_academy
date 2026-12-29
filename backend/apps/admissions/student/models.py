@@ -1,3 +1,4 @@
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 
 from apps.admissions.admission.models import Admission
@@ -57,11 +58,33 @@ class Student(AuditedModel):
         Programme, on_delete=models.PROTECT, null=True, blank=True, related_name="students"
     )
     residential = models.BooleanField(default=False)
+    # Hostel room assignment — only meaningful when residential=True (see
+    # services.update_accommodation's guard). Admin/Hostel-only to set
+    # (module="residential", verb="edit" — docs/03-rbac.md's Residential /
+    # Transport row); the student and their guardian can only view it
+    # (StudentAccommodationViewSet's own-scope `view`, not `edit`), same
+    # split-module reasoning as StudentProfile above but the other
+    # direction: here it's the *student* who is read-only.
+    building = models.ForeignKey(
+        "core.Building", on_delete=models.PROTECT, null=True, blank=True, related_name="students"
+    )
+    room_number = models.CharField(max_length=20, blank=True)
+    # Filtered directly by StudentFilter, counted in every dashboard's
+    # active_students tile (apps.core.services.dashboards), and scanned by
+    # student.services.re_admit's withdrawn-record lookup.
     status = models.CharField(
-        max_length=20, choices=StudentStatus.choices, default=StudentStatus.ACTIVE
+        max_length=20, choices=StudentStatus.choices, default=StudentStatus.ACTIVE, db_index=True
     )
     withdrawn_on = models.DateField(null=True, blank=True)
     completed_on = models.DateField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["created_at"], name="student_created_idx"),
+            models.Index(fields=["status", "created_at"], name="student_status_created_idx"),
+            # "contains" search on the code (StudentLookupView) — pg_trgm, core 0001.
+            GinIndex(fields=["student_code"], name="student_code_trgm", opclasses=["gin_trgm_ops"]),
+        ]
 
     def __str__(self) -> str:
         return self.student_code

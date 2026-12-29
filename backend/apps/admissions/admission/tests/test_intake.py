@@ -67,11 +67,25 @@ def test_emergency_contact_must_differ_from_guardian_mobile():
 
 
 @pytest.mark.django_db
-def test_student_mobile_must_differ_from_guardian_mobile():
+def test_student_mobile_may_be_the_guardians_mobile():
+    # A child without a phone of their own uses the parent's number.
     intake = AdmissionIntakeFactory.build(
         guardian_mobile="+919800000001", student_mobile="+919800000001"
     )
+    intake.clean()  # no ValidationError
+
+
+@pytest.mark.django_db
+def test_student_mobile_is_required():
+    intake = AdmissionIntakeFactory.build(student_mobile="")
     with pytest.raises(ValidationError, match="student_mobile"):
+        intake.clean()
+
+
+@pytest.mark.django_db
+def test_branch_is_required():
+    intake = AdmissionIntakeFactory.build(branch=None)
+    with pytest.raises(ValidationError, match="branch"):
         intake.clean()
 
 

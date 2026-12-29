@@ -5,8 +5,14 @@ from .models import (
     ApprovalRequest,
     ApprovalRule,
     AssessmentCriterion,
+    Branch,
+    Building,
+    ConsentType,
     DocumentType,
     EnquirySource,
+    FeeHead,
+    FeeStructure,
+    PaymentType,
     Programme,
     Season,
     TrainingType,
@@ -30,6 +36,56 @@ class AgeCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Venue)
 class VenueAdmin(admin.ModelAdmin):
+    list_display = ["name", "code", "address", "is_active"]
+    list_filter = ["is_active"]
+    search_fields = ["code", "name", "address"]
+
+
+class BranchFeeStructureInline(admin.TabularInline):
+    """This branch's own fee chart: admission and monthly fee per
+    programme, package and country. Rows with no branch (prices that hold
+    at every branch) are edited from the Fee structures page instead; a
+    row here beats an all-branch one (core.services.fees).
+    """
+
+    model = FeeStructure
+    extra = 0
+    fields = [
+        "seat_type",
+        "days_per_week",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "effective_from",
+        "is_active",
+    ]
+    verbose_name = "fee"
+    verbose_name_plural = "Fees at this branch (admission fee and monthly fee)"
+
+
+@admin.register(Branch)
+class BranchAdmin(admin.ModelAdmin):
+    inlines = [BranchFeeStructureInline]
+    list_display = [
+        "name",
+        "code",
+        "location_name",
+        "contact_number",
+        "active_from",
+        "is_active",
+        "is_default",
+    ]
+    list_filter = ["is_active", "is_default"]
+    search_fields = ["code", "name", "location_name", "address"]
+    fieldsets = [
+        (None, {"fields": ["name", "code", "is_active", "is_default", "active_from"]}),
+        ("Location", {"fields": ["location_name", "address", "contact_number"]}),
+        ("About", {"fields": ["description"]}),
+    ]
+
+
+@admin.register(Building)
+class BuildingAdmin(admin.ModelAdmin):
     list_display = ["name", "code", "address", "is_active"]
     list_filter = ["is_active"]
     search_fields = ["code", "name", "address"]
@@ -61,6 +117,57 @@ class DocumentTypeAdmin(admin.ModelAdmin):
     list_display = ["name", "code", "applies_to", "is_mandatory_default", "has_expiry"]
     list_filter = ["applies_to", "is_mandatory_default", "has_expiry"]
     search_fields = ["code", "name"]
+
+
+@admin.register(FeeHead)
+class FeeHeadAdmin(admin.ModelAdmin):
+    list_display = ["label", "code", "applies_to", "is_mandatory", "display_order", "is_active"]
+    list_filter = ["applies_to", "is_mandatory", "is_active"]
+    search_fields = ["code", "label"]
+
+
+@admin.register(FeeStructure)
+class FeeStructureAdmin(admin.ModelAdmin):
+    list_display = [
+        "seat_type",
+        "package",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "branch",
+        "effective_from",
+        "is_active",
+    ]
+    list_filter = ["seat_type", "student_origin", "branch", "is_active"]
+    list_editable = ["admission_fee", "monthly_fee", "is_active"]
+    fields = [
+        "seat_type",
+        "days_per_week",
+        "student_origin",
+        "admission_fee",
+        "monthly_fee",
+        "branch",
+        "effective_from",
+        "is_active",
+    ]
+
+    @admin.display(description="Package", ordering="days_per_week")
+    def package(self, obj):
+        return obj.package_label
+
+
+@admin.register(ConsentType)
+class ConsentTypeAdmin(admin.ModelAdmin):
+    list_display = ["label", "code", "version", "is_mandatory", "is_active"]
+    list_filter = ["is_mandatory", "is_active"]
+    search_fields = ["code", "label"]
+
+
+@admin.register(PaymentType)
+class PaymentTypeAdmin(admin.ModelAdmin):
+    list_display = ["label", "code", "is_recurring", "display_order", "is_active"]
+    list_filter = ["is_recurring", "is_active"]
+    search_fields = ["code", "label"]
 
 
 @admin.register(AssessmentCriterion)

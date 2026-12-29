@@ -5,6 +5,7 @@ calling user's own roles, never from a client-supplied parameter.
 import datetime
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.admissions.admission.tests.factories import AdmissionFactory
@@ -84,8 +85,8 @@ EXPECTED_CARD_COUNT = {
     "head_coach": 4,
     "coach": 3,  # the brief lists only 3 cards for Coach
     "academy_head": 4,
-    "student": 1,
-    "parent": 2,
+    "student": 2,  # upcoming_sessions, attendance_trend (documents: own panel)
+    "parent": 5,  # + children_attendance, children_attendance_this_month, upcoming_sessions
 }
 
 _SPECIAL_CASE_USERS = {
@@ -100,6 +101,8 @@ _EXPECTED_TILE_COUNTS = {
     # (nothing ever set trial_waiver_approval), and the field it queried
     # no longer exists post direct-admission redesign.
     "head_coach": 3,
+    # + my_batch, attendance (this month)
+    "student": 6,
 }
 
 
@@ -148,6 +151,62 @@ def test_academy_head_approval_tile_reflects_a_real_pending_request():
     tile = next(t for t in payload["tiles"] if t["key"] == "waiting_on_your_approval")
     assert tile["value"] == 1
     assert tile["urgent"] is True
+
+
+@pytest.mark.django_db
+def test_student_tiles_show_real_attendance_and_batch():
+    from apps.academics.attendance.tests.factories import AttendanceFactory
+    from apps.academics.batch.tests.factories import (
+        BatchEnrollmentFactory,
+        BatchFactory,
+        TrainingSessionFactory,
+    )
+
+    user = _user_with_role("student", person=PersonFactory())
+    student = StudentFactory(person=user.person)
+    batch = BatchFactory(name="U-14 Morning")
+    BatchEnrollmentFactory(student=student, batch=batch, is_active=True)
+
+    today = timezone.localdate()
+    session = TrainingSessionFactory(batch=batch, date=today, is_conducted=True)
+    AttendanceFactory(session=session, student=student, status="present")
+
+    payload = dashboards.build_dashboard(user)
+
+    batch_tile = next(t for t in payload["tiles"] if t["key"] == "my_batch")
+    assert batch_tile["value"] == "U-14 Morning"
+    attendance_tile = next(t for t in payload["tiles"] if t["key"] == "attendance")
+    assert attendance_tile["value"] == "100.00%"
+
+    trend_card = next(c for c in payload["cards"] if c["key"] == "attendance_trend")
+    assert trend_card["items"] == [{"label": today.strftime("%b %Y"), "value": 100.0}]
+
+
+@pytest.mark.django_db
+def test_parent_attendance_table_has_one_row_per_child():
+    from apps.academics.batch.tests.factories import BatchEnrollmentFactory, BatchFactory
+
+    user = _user_with_role("parent", person=PersonFactory())
+    guardian = GuardianFactory(person=user.person)
+    enrolled_child = StudentFactory()
+    unenrolled_child = StudentFactory()
+    StudentGuardianFactory(student=enrolled_child, guardian=guardian)
+    StudentGuardianFactory(student=unenrolled_child, guardian=guardian)
+    BatchEnrollmentFactory(
+        student=enrolled_child, batch=BatchFactory(name="U-16 Evening"), is_active=True
+    )
+
+    payload = dashboards.build_dashboard(user)
+
+    table = next(c for c in payload["cards"] if c["key"] == "children_attendance")
+    rows = {row["child"]: row for row in table["items"]}
+    assert len(rows) == 2
+    enrolled_row = rows[f"{enrolled_child.person.first_name} {enrolled_child.person.last_name}"]
+    assert enrolled_row["batch"] == "U-16 Evening"
+    unenrolled_row = rows[
+        f"{unenrolled_child.person.first_name} {unenrolled_child.person.last_name}"
+    ]
+    assert unenrolled_row["batch"] == "Not enrolled"
 
 
 @pytest.mark.django_db
@@ -203,6 +262,10 @@ def test_student_dashboard_reflects_their_own_documents_not_someone_elses():
     student = StudentFactory(person=student_user.person, status="active")
     DocumentFactory(owner=student, status="verified")
     DocumentFactory(owner=student, status="submitted")
+    # Uploaded during admission — still attached to the Admission row.
+    student.admission.person = student.person
+    student.admission.save(update_fields=["person"])
+    DocumentFactory(owner=student.admission, status="verified")
     DocumentFactory(owner=StudentFactory(), status="verified")  # someone else's — must not count
 
     payload = dashboards.build_dashboard(student_user)
@@ -210,9 +273,10 @@ def test_student_dashboard_reflects_their_own_documents_not_someone_elses():
     status_tile = next(t for t in payload["tiles"] if t["key"] == "status")
     assert status_tile["value"] == "active"
     docs_tile = next(t for t in payload["tiles"] if t["key"] == "documents_verified")
-    assert docs_tile["value"] == "1/2"
-    card = next(c for c in payload["cards"] if c["key"] == "my_documents")
-    assert len(card["items"]) == 2
+    assert docs_tile["value"] == "2/3"
+    # The list itself is the interactive My documents panel (GET
+    # /documents/mine/), not a static dashboard card.
+    assert not any(c["key"] == "my_documents" for c in payload["cards"])
 
 
 @pytest.mark.django_db
@@ -271,3 +335,75 @@ def test_full_response_round_trip_is_reasonably_fast():
     # Generous CI-safe ceiling — the 300ms budget from the brief is
     # verified separately against the full demo dataset (docs note).
     assert elapsed < 2.0, f"dashboard round trip took {elapsed:.2f}s"
+
+
+@pytest.mark.django_db
+def test_a_residential_students_attendance_shows_not_required():
+    user = _user_with_role("student", person=PersonFactory())
+    StudentFactory(person=user.person, residential=True)
+
+    payload = dashboards.build_dashboard(user)
+
+    attendance_tile = next(t for t in payload["tiles"] if t["key"] == "attendance")
+    assert attendance_tile["value"] == "Not required"
+
+
+@pytest.mark.django_db
+def test_a_parent_sees_not_required_for_a_residential_child():
+    user = _user_with_role("parent", person=PersonFactory())
+    guardian = GuardianFactory(person=user.person)
+    boarder = StudentFactory(residential=True)
+    StudentGuardianFactory(student=boarder, guardian=guardian)
+
+    payload = dashboards.build_dashboard(user)
+
+    table = next(c for c in payload["cards"] if c["key"] == "children_attendance")
+    assert table["items"][0]["attendance_this_month"] == "Not required"
+
+
+def _pay_this_month(person):
+    from apps.core.tests.factories import PaymentTypeFactory
+    from apps.finance.payment.models import PaymentLedgerStatus
+    from apps.finance.payment.tests.factories import PaymentFactory
+
+    PaymentFactory(
+        person=person,
+        payment_type=PaymentTypeFactory(is_recurring=True),
+        billing_period=timezone.localdate().replace(day=1),
+        payment_date=timezone.localdate(),
+        status=PaymentLedgerStatus.SETTLED,
+    )
+
+
+@pytest.mark.django_db
+def test_student_fee_tile_shows_this_months_fee_not_the_admission_fee():
+    """A paid month reads "Paid" even though the admission's own one-time
+    fee status is still "pending" — the bug this guards against."""
+    user = _user_with_role("student", person=PersonFactory())
+    student = StudentFactory(person=user.person)
+    student.admission.fee_payment_status = "pending"
+    student.admission.save(update_fields=["fee_payment_status"])
+
+    def fee_tile():
+        payload = dashboards.build_dashboard(user)
+        return next(t for t in payload["tiles"] if t["key"] == "fee_status")
+
+    assert fee_tile()["value"] == "Due"
+    assert fee_tile()["label"] == "This month's fee"
+    _pay_this_month(user.person)
+    assert fee_tile()["value"] == "Paid"
+
+
+@pytest.mark.django_db
+def test_parent_fees_pending_counts_children_whose_month_is_unpaid():
+    user = _user_with_role("parent", person=PersonFactory())
+    guardian = GuardianFactory(person=user.person)
+    paid_child, unpaid_child = StudentFactory(), StudentFactory()
+    for child in (paid_child, unpaid_child):
+        StudentGuardianFactory(student=child, guardian=guardian)
+    _pay_this_month(paid_child.person)
+
+    payload = dashboards.build_dashboard(user)
+
+    tile = next(t for t in payload["tiles"] if t["key"] == "fees_pending")
+    assert tile["value"] == 1

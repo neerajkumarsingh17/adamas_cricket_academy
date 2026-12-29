@@ -63,7 +63,10 @@ export const admissionApi = {
   programmes: () => request<ListResponse<Programme>>('/master/programmes/'),
 
   open: (body: { trial_registration: string; programme: string; residential: boolean }) =>
-    request<Admission>('/admissions/', { method: 'POST', body: JSON.stringify(body) }),
+    request<Admission>('/admissions/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   openDirect: (body: {
     first_name: string
@@ -79,7 +82,11 @@ export const admissionApi = {
     programme: string
     reason: string
     residential: boolean
-  }) => request<Admission>('/admissions/direct/', { method: 'POST', body: JSON.stringify(body) }),
+  }) =>
+    request<Admission>('/admissions/direct/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   // 404 means "no in-progress direct admission for me right now" — a
   // normal, expected outcome for this self-service lookup (most students
@@ -161,7 +168,29 @@ export type AgeCategory = components['schemas']['AgeCategory']
 export type Season = components['schemas']['Season']
 export type DocumentType = components['schemas']['DocumentType']
 
+export type OnlinePayment = components['schemas']['OnlinePayment']
+export type StartCheckoutResponse = components['schemas']['StartCheckoutResponse']
+
+// Hand-typed for the same reason as FeeHead above — matches
+// apps.core.serializers.BranchSerializer field-for-field.
+export interface Branch {
+  id: string
+  code: string
+  name: string
+  location_name: string
+  address: string
+  contact_number: string
+  description: string
+  active_from: string
+  is_active: boolean
+  is_default: boolean
+}
+
 export interface DirectAdmissionBootstrap {
+  /** Branches open for admissions today; the default one comes first. */
+  branches: Branch[]
+  /** Null when no online payment gateway is set up — cash only. */
+  online_payment: { gateway: string; label: string; links: boolean } | null
   season: Season | null
   age_categories: AgeCategory[]
   fee_heads: FeeHead[]
@@ -177,10 +206,12 @@ export interface DirectAdmissionBootstrap {
 // create call and every autosave PATCH share this one shape, and a PATCH
 // only ever sends the fields that changed.
 export type AdmissionIntakeInput = Partial<{
+  branch: string
   season: string
   admission_category: 'residential' | 'non_residential'
-  days_per_week: 2 | 3 | null
+  days_per_week: 2 | 3 | 5 | null
   preferred_slot: 'morning' | 'evening' | ''
+  student_origin: 'indian' | 'foreign'
   full_name: string
   date_of_birth: string
   gender: 'M' | 'F' | 'O'
@@ -204,10 +235,16 @@ export const directAdmissionApi = {
   bootstrap: () => request<DirectAdmissionBootstrap>('/admissions/direct/bootstrap/'),
 
   create: (body: AdmissionIntakeInput) =>
-    request<Admission>('/admissions/direct/', { method: 'POST', body: JSON.stringify(body) }),
+    request<Admission>('/admissions/direct/', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   patch: (id: string, body: AdmissionIntakeInput & { residential?: boolean }) =>
-    request<Admission>(`/admissions/${id}/`, { method: 'PATCH', body: JSON.stringify(body) }),
+    request<Admission>(`/admissions/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
 
   setFees: (id: string, lines: { fee_head: string; amount: string }[]) =>
     request<Admission>(`/admissions/${id}/fees/`, {
@@ -227,13 +264,49 @@ export const directAdmissionApi = {
 
   recordPayment: (
     id: string,
-    body: { payment_mode: 'upi' | 'cash' | 'cheque' | 'online_transfer'; payment_date: string },
+    body: {
+      payment_mode: 'upi' | 'cash' | 'cheque' | 'online_transfer'
+      payment_date: string
+    },
     idempotencyKey: string,
   ) =>
     request<Admission>(`/admissions/${id}/record-payment/`, {
       method: 'POST',
       body: JSON.stringify(body),
       headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+
+  // Online collection through the configured payment gateway. Every call
+  // returns the admission as it now stands (StartCheckoutResponse wraps it).
+  startCheckout: (id: string) =>
+    request<StartCheckoutResponse>(`/admissions/${id}/online-payment/checkout/`, {
+      method: 'POST',
+    }),
+
+  confirmCheckout: (id: string, body: { gateway_id: string; payload: Record<string, string> }) =>
+    request<Admission>(`/admissions/${id}/online-payment/confirm/`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  sendPaymentLink: (id: string) =>
+    request<Admission>(`/admissions/${id}/online-payment/send-link/`, {
+      method: 'POST',
+    }),
+
+  resendPaymentLink: (id: string) =>
+    request<Admission>(`/admissions/${id}/online-payment/resend-link/`, {
+      method: 'POST',
+    }),
+
+  cancelPaymentLink: (id: string) =>
+    request<Admission>(`/admissions/${id}/online-payment/cancel-link/`, {
+      method: 'POST',
+    }),
+
+  syncOnlinePayment: (id: string) =>
+    request<Admission>(`/admissions/${id}/online-payment/sync/`, {
+      method: 'POST',
     }),
 
   verifyPayment: (id: string, approved: boolean, reason?: string) =>
@@ -243,10 +316,14 @@ export const directAdmissionApi = {
     }),
 
   submitDocuments: (id: string) =>
-    request<Admission>(`/admissions/${id}/submit-documents/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/submit-documents/`, {
+      method: 'POST',
+    }),
 
   verifyDocuments: (id: string) =>
-    request<Admission>(`/admissions/${id}/verify-documents/`, { method: 'POST' }),
+    request<Admission>(`/admissions/${id}/verify-documents/`, {
+      method: 'POST',
+    }),
 
   cancel: (id: string, reason: string) =>
     request<Admission>(`/admissions/${id}/cancel/`, {

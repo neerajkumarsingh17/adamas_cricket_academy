@@ -29,7 +29,7 @@ def _user_with_role(role_code: str):
 
 
 @pytest.mark.django_db
-def test_approve_admission_creates_a_student_and_history_row(seeded_roles):
+def test_approve_admission_creates_a_student_and_history_row(seeded_roles, default_branch):
     ApprovalRule.objects.update_or_create(
         module="admission",
         action="approve",
@@ -54,7 +54,7 @@ def test_approve_admission_creates_a_student_and_history_row(seeded_roles):
 
     student = services.approve_admission(admission, user=approver)
 
-    assert student.student_code.startswith("ACA/")
+    assert student.student_code == "AU0001NR"  # default branch, first non-residential
     assert student.status == StudentStatus.ACTIVE
     admission.refresh_from_db()
     assert admission.step == AdmissionStep.APPROVED
@@ -154,7 +154,7 @@ def test_withdrawn_to_active_is_not_a_transition(seeded_roles):
 
 
 @pytest.mark.django_db
-def test_re_admission_reuses_the_same_person(seeded_roles):
+def test_re_admission_reuses_the_same_person(seeded_roles, default_branch):
     person = PersonFactory()
     StudentFactory(person=person, status=StudentStatus.WITHDRAWN)
     requester = _user_with_role("administration")
@@ -273,7 +273,11 @@ def test_grant_student_login_succeeds_with_a_distinct_mobile(seeded_roles):
 
 
 @pytest.mark.django_db
-def test_grant_student_login_rejects_a_mobile_already_used_by_the_guardian(seeded_roles):
+def test_grant_student_login_takes_over_the_guardians_shared_number(seeded_roles):
+    """Family phone shared by parent and student: the student owns the
+    login (iam.services.get_or_create_user_for_person)."""
+    from apps.iam.models import User
+
     guardian_person = PersonFactory(mobile="+919900099999")
     student = StudentFactory(person__mobile="+919900099999")
     services.link_guardian(
@@ -283,5 +287,8 @@ def test_grant_student_login_rejects_a_mobile_already_used_by_the_guardian(seede
         grant_portal_access=True,
     )
 
-    with pytest.raises(ValidationError):
-        services.grant_student_login(student)
+    student_login, created = services.grant_student_login(student)
+
+    assert created is True
+    assert student_login.person_id == student.person_id
+    assert not User.objects.get(person=guardian_person).is_active

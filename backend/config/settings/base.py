@@ -2,6 +2,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -47,6 +49,8 @@ LOCAL_APPS = [
     "apps.admissions.parent",
     "apps.admissions.document",
     "apps.admissions.idcard",
+    "apps.academics.batch",
+    "apps.academics.attendance",
     "apps.finance.fee",
     "apps.finance.payment",
     "apps.engagement.communication",
@@ -114,6 +118,27 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = TIME_ZONE
 
+# The first periodic task in this codebase — keeps TrainingSession rows
+# generated ~4 weeks ahead of every active batch's weekly schedule
+# (apps.academics.batch.services.generate_sessions) without anyone having
+# to remember to run the management command by hand.
+
+# Fixed OTP codes for specific test mobile numbers only — "mobile:code,..."
+# (any format normalize_mobile_e164 accepts). Every other number still gets
+# a random code; blank by default so this is inert unless deliberately
+# configured. Unlike DEV_STATIC_OTP (dev.py only, applies to every number),
+# this is read in every environment, staging/prod included, but is scoped
+# to numbers named here on purpose — SOP data is real users' PII, and a
+# fixed code for *every* number would be a live OTP-login bypass.
+OTP_TEST_NUMBERS = env("OTP_TEST_NUMBERS", default="")
+
+CELERY_BEAT_SCHEDULE = {
+    "generate-training-sessions-weekly": {
+        "task": "batch.generate_sessions",
+        "schedule": crontab(day_of_week=0, hour=2, minute=0),
+    },
+}
+
 # docs/07-storage.md: AWS_S3_ENDPOINT_URL points at local MinIO in dev only and is
 # unset in staging/production, so boto3 talks to real S3. No code branches on it.
 AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME", default="")
@@ -143,6 +168,75 @@ STORAGES = {
 }
 
 NOTIFICATION_BACKEND = env("NOTIFICATION_BACKEND", default="console")
+
+# Everything to stdout/stderr so `docker logs` shows it. Without this,
+# Django with DEBUG=False only *emails* 500 tracebacks (to ADMINS, unset
+# here) — production errors were invisible. LOG_LEVEL=DEBUG to dig deeper.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {
+        # Unhandled view exceptions (the 500 tracebacks) are logged here.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
+}
+
+# Everything to stdout/stderr so `docker logs` shows it. Without this,
+# Django with DEBUG=False only *emails* 500 tracebacks (to ADMINS, unset
+# here) — production errors were invisible. LOG_LEVEL=DEBUG to dig deeper.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {
+        # Unhandled view exceptions (the 500 tracebacks) are logged here.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
+}
+
+# Login OTP (apps.iam.services). "console" generates the code locally and
+# logs it; "msg91" has MSG91 generate, SMS and verify it (apps.iam.msg91).
+OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")
+MSG91_API_KEY = env("MSG91_API_KEY", default="")
+MSG91_TEMPLATE_ID = env("MSG91_TEMPLATE_ID", default="")
+# OTP validity in minutes — sent to MSG91 as otp_expiry and as the DLT
+# template's VAR2. Read from the existing `Message_validation_time` key.
+MSG91_OTP_EXPIRY_MINUTES = env.int("Message_validation_time", default=5)
+if OTP_SMS_BACKEND == "msg91" and not (MSG91_API_KEY and MSG91_TEMPLATE_ID):
+    raise ImproperlyConfigured(
+        "OTP_SMS_BACKEND=msg91 requires MSG91_API_KEY and MSG91_TEMPLATE_ID."
+    )
+
+# Online fee collection (direct-admission desk checkout + payment links).
+# PAYMENT_GATEWAY picks the adapter in apps.finance.payment.gateways —
+# switching provider is a new adapter plus its own keys below, nothing
+# else. Blank, or a gateway whose keys are blank, simply hides the online
+# options; cash collection works without any of this.
+PAYMENT_GATEWAY = env("PAYMENT_GATEWAY", default="")
+# "Send payment link" (texting the payer a gateway link) — paused for now.
+# Set PAYMENT_LINKS_ENABLED=true in .env to bring it back; links already
+# sent can still be resent or cancelled while it is off.
+PAYMENT_LINKS_ENABLED = env.bool("PAYMENT_LINKS_ENABLED", default=False)
+
+# Razorpay — test-mode keys (rzp_test_...) in dev.
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", default="")
+# Dashboard -> Webhooks -> secret for /api/v1/payments/gateway/razorpay/webhook/.
+# Optional: without it, staff use "Check payment status" instead.
+RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", default="")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -186,4 +280,21 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Adamas Cricket Academy Operations & Athlete Management System",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": True,
+    # drf-spectacular names an enum from the field's owning model+field
+    # name, not the Python choices-class name — apps.finance.payment.
+    # Payment.status and apps.admissions.trial.TrialRegistration.
+    # payment_status both auto-name to "PaymentStatusEnum" despite having
+    # completely different values (confirmed/settled/void vs
+    # not_applicable/pending/paid/waived), silently mismapping one of them
+    # in the generated frontend types. Keyed by a hash of the actual
+    # choice values, not the name, so this only affects this one enum.
+    "ENUM_NAME_OVERRIDES": {
+        "PaymentLedgerStatusEnum": "apps.finance.payment.models.PaymentLedgerStatus",
+        # Same problem: AttendanceCorrection.status auto-names to a
+        # collision hash ("StatusE94Enum") because three other models also
+        # have a `status` field. The values were correct, but a hash suffix
+        # changes whenever another status enum is added anywhere, breaking
+        # every frontend reference to it — a stable name doesn't.
+        "CorrectionStatusEnum": "apps.academics.attendance.models.CorrectionStatus",
+    },
 }

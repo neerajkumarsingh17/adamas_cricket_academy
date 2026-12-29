@@ -18,7 +18,7 @@ from apps.admissions.admission.models import Admission, AdmissionSource, Admissi
 from apps.admissions.admission.state import AdmissionStateMachine, DirectAdmissionStateMachine
 from apps.core.models import ApprovalRequest, ApprovalStatus
 from apps.core.services import approvals
-from apps.core.services.numbering import next_number
+from apps.core.services.numbering import next_number, next_student_code
 from apps.iam.services import get_or_create_user_for_person
 from apps.people.models import Guardian, Person, StudentGuardian
 from apps.people.services import (
@@ -33,6 +33,34 @@ from .state import APPROVAL_GATED_TARGETS, StudentStatusMachine
 
 
 @transaction.atomic
+def branch_for_admission(admission: Admission):
+    """The branch a new student's code is issued under: the branch chosen
+    on the direct-admission form; else (trial-based admissions, which have
+    no branch yet, and re-admissions) the person's latest branch from an
+    earlier admission; else the default branch.
+    """
+    from apps.core.models import Branch
+
+    intake = getattr(admission, "intake", None)
+    if intake is not None and intake.branch_id is not None:
+        return intake.branch
+    if admission.person_id is not None:
+        earlier = (
+            Admission.objects.filter(person_id=admission.person_id, intake__branch__isnull=False)
+            .select_related("intake__branch")
+            .order_by("-created_at")
+            .first()
+        )
+        if earlier is not None:
+            return earlier.intake.branch
+    branch = Branch.objects.filter(is_default=True).first()
+    if branch is None:
+        raise ValidationError(
+            {"detail": "No default branch is set up — mark one as default in Django admin."}
+        )
+    return branch
+
+
 def approve_admission(admission: Admission, *, user) -> Student:
     """POST /admissions/{id}/approve — docs/02-api-spec.md: "Creates
     Student, issues student_code." For an admission going through the
@@ -94,7 +122,9 @@ def approve_admission(admission: Admission, *, user) -> Student:
     assert admission.person is not None
 
     student = Student.objects.create(
-        student_code=next_number("ACA"),
+        student_code=next_student_code(
+            branch_for_admission(admission), residential=admission.residential
+        ),
         person=admission.person,
         admission=admission,
         admission_date=approved_at.date(),
@@ -113,6 +143,19 @@ def approve_admission(admission: Admission, *, user) -> Student:
 
     if is_direct:
         _link_direct_admission_guardian(admission, student)
+
+    # Mirrors the wizard's one-time AdmissionPayment into the unified
+    # payment ledger (apps.finance.payment) now that admission.person is
+    # guaranteed set — doing this any earlier, e.g. at
+    # verify_direct_payment time, isn't possible: a fresh direct-intake
+    # admission has no Person until the resolution above runs, and that
+    # only happens here, at approval. `hasattr(admission, "payment")` is
+    # only True when the new fee-first wizard actually recorded one (the
+    # legacy trial-waiver direct-admission path never does).
+    if hasattr(admission, "payment"):
+        from apps.finance.payment.services import admission_fee_paid
+
+        admission_fee_paid(admission, admission.payment, user=user)
 
     _notify_training_activation(student)
 
@@ -266,7 +309,7 @@ def re_admit(*, person, programme, requested_by, residential: bool = False) -> S
     admission.save(update_fields=["approved_at"])
 
     student = Student.objects.create(
-        student_code=next_number("ACA"),
+        student_code=next_student_code(branch_for_admission(admission), residential=residential),
         person=person,
         admission=admission,
         admission_date=admission.approved_at.date(),
@@ -471,9 +514,13 @@ def link_guardian(
         raise ValidationError(errors) from exc
 
     if grant_portal_access:
-        guardian.portal_access = True
-        guardian.save(update_fields=["portal_access"])
-        get_or_create_user_for_person(person, role_code="parent")
+        # None when a student login already holds this mobile (family
+        # phone): the student owns the number, so the parent gets no
+        # login of their own — see get_or_create_user_for_person.
+        parent_login, _ = get_or_create_user_for_person(person, role_code="parent")
+        if parent_login is not None:
+            guardian.portal_access = True
+            guardian.save(update_fields=["portal_access"])
 
     return student_guardian
 
@@ -483,6 +530,7 @@ def unlink_guardian(student: Student, guardian_link_id: str) -> None:
     student_guardian.delete()
 
 
+@transaction.atomic
 def grant_student_login(student: Student, *, mobile: str | None = None) -> tuple:
     """POST /students/{id}/login-access — deliberately not automatic at
     `approve_admission()` time (see apps.admissions.trial.services.
@@ -625,3 +673,28 @@ def update_profile(
             setattr(person, field, value)
         person.save(update_fields=[*person_fields.keys(), "updated_at"])
     return profile
+
+
+def update_accommodation(student: Student, **fields) -> Student:
+    """PATCH /students/{id}/accommodation/ — Hostel/Admin only (see
+    StudentAccommodationViewSet). `fields` holds only what was actually
+    provided (partial-update semantics): `building` a Building instance
+    or None, `room_number` a string.
+
+    Refuses to assign a building to a non-residential student — a day
+    scholar with a room number is exactly the kind of state nothing else
+    in this app can reach through normal use, so it's rejected here
+    rather than left to become a silent, confusing "why does this
+    day-scholar have a hostel room" support ticket later. Clearing a
+    building (`building=None`) is always allowed, same as leaving
+    `room_number` blank.
+    """
+    if fields.get("building") is not None and not student.residential:
+        raise ValidationError(
+            {"building": "Only a residential student can be assigned a building/room."}
+        )
+    for field, value in fields.items():
+        setattr(student, field, value)
+    if fields:
+        student.save(update_fields=[*fields.keys(), "updated_at"])
+    return student

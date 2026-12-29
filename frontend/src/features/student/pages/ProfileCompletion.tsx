@@ -1,10 +1,15 @@
 import { useParams } from 'react-router-dom'
 import { useRef, useState } from 'react'
+import { ApiError } from '../../../api/client'
 import { AsyncBoundary, RowSkeleton } from '../../../components/AsyncBoundary'
 import { Card } from '../../../components/Card'
 import { Field, inputClass } from '../../../components/Field'
 import { Pill } from '../../../components/Pill'
-import { useDocumentTypes, useOwnerDocuments, useUploadDocument } from '../../document/hooks/useDocuments'
+import {
+  useDocumentTypes,
+  useOwnerDocuments,
+  useUploadDocument,
+} from '../../document/hooks/useDocuments'
 import { useProfileCompletion, useUpdateProfileCompletion } from '../hooks/useStudents'
 import type { StudentProfileInput } from '../api/student'
 
@@ -121,10 +126,11 @@ function DocumentRow({
       {isVerified ? (
         <span className="text-xs font-medium text-emerald-700">Verified — locked</span>
       ) : (
-        <>
+        <div className="flex flex-col items-end gap-1">
           <input
             ref={inputRef}
             type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0]
@@ -147,7 +153,13 @@ function DocumentRow({
           >
             {upload.isPending ? 'Uploading…' : existing ? 'Replace' : 'Upload'}
           </button>
-        </>
+          {upload.isError && (
+            <span className="text-xs text-red-600">
+              {upload.error instanceof ApiError ? upload.error.message : 'Upload failed.'} Only PDF,
+              JPG, PNG or WEBP files are accepted.
+            </span>
+          )}
+        </div>
       )}
     </div>
   )
@@ -177,7 +189,11 @@ function ProfileForm({ studentId }: { studentId: string }) {
           <Card>
             <h2 className="mb-4 text-sm font-semibold text-gray-900">Personal</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField label="Nationality" value={p.nationality} onSave={(v) => save('nationality', v)} />
+              <TextField
+                label="Nationality"
+                value={p.nationality}
+                onSave={(v) => save('nationality', v)}
+              />
               <Field label="Blood group">
                 <select
                   className={inputClass}
@@ -218,8 +234,16 @@ function ProfileForm({ studentId }: { studentId: string }) {
           <Card>
             <h2 className="mb-4 text-sm font-semibold text-gray-900">Guardian</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField label="Occupation" value={p.occupation} onSave={(v) => save('occupation', v)} />
-              <TextField label="Annual income" value={p.annual_income} onSave={(v) => save('annual_income', v)} />
+              <TextField
+                label="Occupation"
+                value={p.occupation}
+                onSave={(v) => save('occupation', v)}
+              />
+              <TextField
+                label="Annual income"
+                value={p.annual_income}
+                onSave={(v) => save('annual_income', v)}
+              />
               <TextField
                 label="Guardian email"
                 type="email"
@@ -237,7 +261,11 @@ function ProfileForm({ studentId }: { studentId: string }) {
           <Card>
             <h2 className="mb-4 text-sm font-semibold text-gray-900">Academic</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField label="School name" value={p.school_name} onSave={(v) => save('school_name', v)} />
+              <TextField
+                label="School name"
+                value={p.school_name}
+                onSave={(v) => save('school_name', v)}
+              />
               <TextField label="Board" value={p.board} onSave={(v) => save('board', v)} />
               <TextField
                 label="Class / course"
@@ -309,7 +337,12 @@ function ProfileForm({ studentId }: { studentId: string }) {
           <Card>
             <h2 className="mb-4 text-sm font-semibold text-gray-900">Medical</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <TextField label="Allergies" type="textarea" value={p.allergies} onSave={(v) => save('allergies', v)} />
+              <TextField
+                label="Allergies"
+                type="textarea"
+                value={p.allergies}
+                onSave={(v) => save('allergies', v)}
+              />
               <TextField
                 label="Existing conditions"
                 type="textarea"

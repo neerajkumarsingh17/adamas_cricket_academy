@@ -92,3 +92,23 @@ def test_audit_log_is_append_only():
 
     with pytest.raises(TypeError):
         AuditLog.objects.filter(pk=log.pk).delete()
+
+
+def test_json_safe_handles_lists_and_dicts_of_dates():
+    """An ArrayField of dates (OnlinePayment.billing_periods) or a JSON
+    value holding dates must not crash the audit write."""
+    import datetime
+    import decimal
+    import json
+
+    from apps.audit.signals import _json_safe
+
+    value = {
+        "months": [datetime.date(2027, 1, 1), datetime.date(2027, 2, 1)],
+        "amount": decimal.Decimal("2500.00"),
+    }
+
+    safe = _json_safe(value)
+
+    assert safe == {"months": ["2027-01-01", "2027-02-01"], "amount": "2500.00"}
+    json.dumps(safe)

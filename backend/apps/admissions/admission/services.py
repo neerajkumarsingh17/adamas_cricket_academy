@@ -17,6 +17,7 @@ from apps.people.services import resolve_person
 
 from .models import (
     Admission,
+    AdmissionCategory,
     AdmissionChecklistItem,
     AdmissionIntake,
     AdmissionSource,
@@ -413,9 +414,7 @@ def mandatory_consents_granted(admission: Admission) -> bool:
     this regardless of whether it was granted, refused, or never decided.
     """
     mandatory_type_ids = set(
-        ConsentType.objects.filter(is_mandatory=True, is_active=True).values_list(
-            "id", flat=True
-        )
+        ConsentType.objects.filter(is_mandatory=True, is_active=True).values_list("id", flat=True)
     )
     granted_type_ids = set(
         admission.consent_records.filter(granted=True).values_list("consent_type_id", flat=True)
@@ -451,6 +450,47 @@ def open_direct_admission_intake(*, intake_data: dict) -> Admission:
     return admission
 
 
+# The FeeHead the fee chart's admission fee fills in (labelled "Admission
+# Fee"; the code predates the rename and is kept so old fee lines stay linked).
+ADMISSION_FEE_HEAD_CODE = "registration"
+
+
+def fee_structure_for_admission(admission: Admission):
+    """The fee chart row (core.FeeStructure) for this admission's seat —
+    programme, package and country from the desk's intake form — or None
+    if the chart has no price for it (or there's no intake to go on)."""
+    from apps.core.services.fees import fee_structure_for
+
+    intake = getattr(admission, "intake", None)
+    if intake is None:
+        return None
+    return fee_structure_for(
+        residential=intake.admission_category == AdmissionCategory.RESIDENTIAL,
+        days_per_week=intake.days_per_week,
+        student_origin=intake.student_origin,
+        branch=intake.branch,
+        on=timezone.localdate(),
+    )
+
+
+def fee_quote_for_admission(admission: Admission) -> dict | None:
+    """What the fee step pre-fills: the admission fee (into the Admission
+    Fee head) and, for the parent's information, the monthly fee."""
+    from apps.core.models import FeeHead
+
+    row = fee_structure_for_admission(admission)
+    if row is None:
+        return None
+    head = FeeHead.objects.filter(code=ADMISSION_FEE_HEAD_CODE, is_active=True).first()
+    return {
+        "fee_structure": row.id,
+        "name": str(row),
+        "admission_fee": row.admission_fee,
+        "monthly_fee": row.monthly_fee,
+        "fee_head": head.id if head else None,
+    }
+
+
 @transaction.atomic
 def set_fee_lines(admission: Admission, *, lines: list[dict]) -> Admission:
     """PUT /admissions/{id}/fees/ — replaces the fee lines wholesale.
@@ -463,7 +503,11 @@ def set_fee_lines(admission: Admission, *, lines: list[dict]) -> Admission:
     for line in lines:
         fee_head = line["fee_head"]
         if not isinstance(fee_head, FeeHead):
-            fee_head = FeeHead.objects.get(pk=fee_head)
+            fee_head = FeeHead.objects.filter(pk=fee_head).first()
+        # A retired head (e.g. the old Coaching Fee) must not come back
+        # through a stale form that still lists it.
+        if fee_head is None or not fee_head.is_active:
+            raise ValidationError({"fee_lines": "Unknown or inactive fee head."})
         fee_line = AdmissionFeeLine(admission=admission, fee_head=fee_head, amount=line["amount"])
         fee_line.full_clean()
         fee_line.save()
@@ -479,6 +523,7 @@ def record_direct_payment(
     user,
     receipt_no: str | None = None,
     idempotency_key: str = "",
+    reference_no: str = "",
 ) -> Admission:
     """draft -> payment_recorded. Mints a receipt number from the RCP
     series unless one is already supplied. A replay of the same
@@ -490,9 +535,12 @@ def record_direct_payment(
     """
     from apps.finance.payment.models import AdmissionPayment
 
-    if idempotency_key and AdmissionPayment.objects.filter(
-        admission=admission, idempotency_key=idempotency_key
-    ).exists():
+    if (
+        idempotency_key
+        and AdmissionPayment.objects.filter(
+            admission=admission, idempotency_key=idempotency_key
+        ).exists()
+    ):
         return admission
 
     machine = DirectAdmissionStateMachine(admission)
@@ -506,7 +554,12 @@ def record_direct_payment(
         payment_date=payment_date,
         recorded_by=user,
         idempotency_key=idempotency_key,
+        reference_no=reference_no,
     )
+
+    from .online_payment import close_open_attempts
+
+    close_open_attempts(admission)
     return admission
 
 

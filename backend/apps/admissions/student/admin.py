@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Student, StudentStatusHistory
+from .models import Student, StudentProfile, StudentStatusHistory
 
 
 class StudentStatusHistoryInline(admin.TabularInline):
@@ -13,9 +13,9 @@ class StudentStatusHistoryInline(admin.TabularInline):
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):
     list_display = ["student_code", "person", "programme", "status", "admission_date"]
-    list_filter = ["status", "programme", "residential"]
+    list_filter = ["status", "programme", "residential", "building"]
     search_fields = ["student_code", "person__first_name", "person__last_name"]
-    autocomplete_fields = ["person", "admission", "programme"]
+    autocomplete_fields = ["person", "admission", "programme", "building"]
     inlines = [StudentStatusHistoryInline]
 
 
@@ -25,3 +25,10 @@ class StudentStatusHistoryAdmin(admin.ModelAdmin):
     list_filter = ["to_status"]
     search_fields = ["student__student_code"]
     autocomplete_fields = ["student", "changed_by"]
+
+
+@admin.register(StudentProfile)
+class StudentProfileAdmin(admin.ModelAdmin):
+    list_display = ["student", "school_name", "class_or_course", "playing_experience_years"]
+    search_fields = ["student__student_code", "school_name"]
+    autocomplete_fields = ["student"]

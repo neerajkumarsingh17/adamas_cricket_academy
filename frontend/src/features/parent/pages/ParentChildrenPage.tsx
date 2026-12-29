@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { AsyncBoundary, DefaultEmptyState, RowSkeleton } from '../../../components/AsyncBoundary'
+import { PageHeader } from '../../../components/PageHeader'
 import { Pill } from '../../../components/Pill'
 import { useMyChildren } from '../hooks/useParent'
 
@@ -9,7 +10,7 @@ export function ParentChildrenPage() {
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
       <div className="mx-auto max-w-2xl">
-        <h1 className="mb-6 text-xl font-semibold text-gray-900">My children</h1>
+        <PageHeader title="My children" motif="batting" />
 
         <AsyncBoundary
           isPending={isPending}
@@ -19,7 +20,9 @@ export function ParentChildrenPage() {
           onRetry={() => void refetch()}
           skeleton={<RowSkeleton rows={2} />}
           isEmpty={(d) => d.length === 0}
-          empty={<DefaultEmptyState message="No children linked to your account yet — contact the academy office." />}
+          empty={
+            <DefaultEmptyState message="No children linked to your account yet — contact the academy office." />
+          }
         >
           {(children) => (
             <div className="space-y-2">
@@ -33,7 +36,9 @@ export function ParentChildrenPage() {
                     <p className="font-medium text-gray-900">
                       {child.person.first_name} {child.person.last_name}
                     </p>
-                    <p className="text-xs text-gray-500">{child.student_code} · {child.programme_name}</p>
+                    <p className="text-xs text-gray-500">
+                      {child.student_code} · {child.programme_name}
+                    </p>
                   </div>
                   <Pill label={child.status} />
                 </Link>

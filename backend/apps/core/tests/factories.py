@@ -1,4 +1,5 @@
 import datetime
+from decimal import Decimal
 
 import factory
 from factory.django import DjangoModelFactory
@@ -9,13 +10,18 @@ from apps.core.models import (
     ApprovalRule,
     AssessmentCriterion,
     AssessmentCriterionGroup,
+    Branch,
+    Building,
     ConsentType,
     DocumentApplicability,
     DocumentType,
     EnquirySource,
     FeeHead,
+    FeeStructure,
+    PaymentType,
     Programme,
     Season,
+    TrainingType,
     Venue,
 )
 from apps.iam.tests.factories import RoleFactory, UserFactory
@@ -41,6 +47,30 @@ class AgeCategoryFactory(DjangoModelFactory):
     as_on_date_rule = "09-01"
 
 
+class BranchFactory(DjangoModelFactory):
+    class Meta:
+        model = Branch
+        django_get_or_create = ("code",)
+
+    code = factory.Sequence(lambda n: f"B{n}")
+    name = factory.Sequence(lambda n: f"Branch {n}")
+    location_name = "Barasat"
+    active_from = datetime.date(2026, 4, 1)
+    is_active = True
+
+
+class FeeStructureFactory(DjangoModelFactory):
+    class Meta:
+        model = FeeStructure
+
+    seat_type = "non_residential"
+    days_per_week = 2
+    student_origin = "indian"
+    admission_fee = Decimal("7000.00")
+    monthly_fee = Decimal("2500.00")
+    effective_from = datetime.date(2026, 4, 1)
+
+
 class SeasonFactory(DjangoModelFactory):
     class Meta:
         model = Season
@@ -59,6 +89,16 @@ class FeeHeadFactory(DjangoModelFactory):
     code = factory.Sequence(lambda n: f"fee-head-{n}")
     label = factory.Sequence(lambda n: f"Fee Head {n}")
     is_mandatory = True
+
+
+class PaymentTypeFactory(DjangoModelFactory):
+    class Meta:
+        model = PaymentType
+        django_get_or_create = ("code",)
+
+    code = factory.Sequence(lambda n: f"payment-type-{n}")
+    label = factory.Sequence(lambda n: f"Payment Type {n}")
+    is_recurring = False
 
 
 class ConsentTypeFactory(DjangoModelFactory):
@@ -80,12 +120,28 @@ class VenueFactory(DjangoModelFactory):
     name = factory.Sequence(lambda n: f"Venue {n}")
 
 
+class BuildingFactory(DjangoModelFactory):
+    class Meta:
+        model = Building
+
+    code = factory.Sequence(lambda n: f"building-{n}")
+    name = factory.Sequence(lambda n: f"Building {n}")
+
+
 class EnquirySourceFactory(DjangoModelFactory):
     class Meta:
         model = EnquirySource
 
     code = factory.Sequence(lambda n: f"source-{n}")
     name = factory.Sequence(lambda n: f"Source {n}")
+
+
+class TrainingTypeFactory(DjangoModelFactory):
+    class Meta:
+        model = TrainingType
+
+    code = factory.Sequence(lambda n: f"training-type-{n}")
+    name = factory.Sequence(lambda n: f"Training Type {n}")
 
 
 class DocumentTypeFactory(DjangoModelFactory):

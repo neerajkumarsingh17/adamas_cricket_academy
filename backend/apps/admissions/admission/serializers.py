@@ -1,7 +1,11 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.finance.payment.serializers import AdmissionPaymentSerializer
+from apps.finance.payment.serializers import (
+    AdmissionPaymentSerializer,
+    OnlineCheckoutSerializer,
+    OnlinePaymentSerializer,
+)
 from apps.people.models import Person
 from apps.people.serializers import PersonSerializer
 
@@ -16,15 +20,20 @@ class AdmissionIntakeSerializer(serializers.ModelSerializer):
     age_category_name = serializers.CharField(source="age_category.name", read_only=True)
     season_name = serializers.CharField(source="season.name", read_only=True)
 
+    branch_name = serializers.CharField(source="branch.name", read_only=True, default=None)
+
     class Meta:
         model = AdmissionIntake
         fields = [
             "id",
+            "branch",
+            "branch_name",
             "season",
             "season_name",
             "admission_category",
             "days_per_week",
             "preferred_slot",
+            "student_origin",
             "full_name",
             "date_of_birth",
             "age_category",
@@ -62,10 +71,12 @@ class AdmissionIntakeWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = AdmissionIntake
         fields = [
+            "branch",
             "season",
             "admission_category",
             "days_per_week",
             "preferred_slot",
+            "student_origin",
             "full_name",
             "date_of_birth",
             "gender",
@@ -84,6 +95,17 @@ class AdmissionIntakeWriteSerializer(serializers.ModelSerializer):
             "local_guardian_name",
             "local_guardian_mobile",
         ]
+
+    def validate_branch(self, branch):
+        """Only a branch that is open for admissions can be chosen — the
+        same rule the bootstrap's branch list is filtered by."""
+        import datetime
+
+        if branch is not None and (
+            not branch.is_active or branch.active_from > datetime.date.today()
+        ):
+            raise serializers.ValidationError("This branch isn't open for admissions.")
+        return branch
 
 
 class AdmissionChecklistItemSerializer(serializers.ModelSerializer):
@@ -112,6 +134,16 @@ class AdmissionChecklistItemSerializer(serializers.ModelSerializer):
         return document.rejection_reason if document is not None else ""
 
 
+class FeeQuoteSerializer(serializers.Serializer):
+    """The fee chart's price for an admission's seat (core.FeeStructure)."""
+
+    fee_structure = serializers.UUIDField()
+    name = serializers.CharField()
+    admission_fee = serializers.DecimalField(max_digits=10, decimal_places=2)
+    monthly_fee = serializers.DecimalField(max_digits=10, decimal_places=2)
+    fee_head = serializers.UUIDField(allow_null=True)
+
+
 class AdmissionSerializer(serializers.ModelSerializer):
     # allow_null=True: person is nullable on the model (a source=DIRECT
     # admission has none until approve_admission() resolves one) — without
@@ -127,6 +159,8 @@ class AdmissionSerializer(serializers.ModelSerializer):
     registration_no = serializers.CharField(source="application_no", read_only=True)
     next_actions = serializers.SerializerMethodField()
     direct_payment = serializers.SerializerMethodField()
+    online_payment = serializers.SerializerMethodField()
+    fee_quote = serializers.SerializerMethodField()
 
     class Meta:
         model = Admission
@@ -157,6 +191,8 @@ class AdmissionSerializer(serializers.ModelSerializer):
             "portal_enabled",
             "intake",
             "direct_payment",
+            "online_payment",
+            "fee_quote",
             "next_actions",
             "created_at",
             "updated_at",
@@ -173,9 +209,39 @@ class AdmissionSerializer(serializers.ModelSerializer):
         payment = getattr(obj, "payment", None)
         return AdmissionPaymentSerializer(payment).data if payment is not None else None
 
-    def get_next_actions(self, obj: Admission) -> list[str]:
+    @extend_schema_field(OnlinePaymentSerializer(allow_null=True))
+    def get_online_payment(self, obj: Admission) -> dict | None:
+        from apps.finance.payment.models import OnlinePaymentStatus
+
+        # AdmissionViewSet prefetches these (newest first); anything else
+        # serializing a single admission falls back to one query.
+        prefetched = getattr(obj, "active_online_payments", None)
+        if prefetched is not None:
+            attempt = prefetched[0] if prefetched else None
+        else:
+            attempt = obj.online_payments.exclude(
+                status__in=[OnlinePaymentStatus.CANCELLED, OnlinePaymentStatus.EXPIRED]
+            ).first()
+        return OnlinePaymentSerializer(attempt).data if attempt is not None else None
+
+    @extend_schema_field(FeeQuoteSerializer(allow_null=True))
+    def get_fee_quote(self, obj: Admission) -> dict | None:
+        """Detail only (same switch as next_actions) — it's a lookup per
+        row, and only the fee step needs it."""
         from . import services
 
+        if not self.context.get("include_next_actions", True):
+            return None
+        quote = services.fee_quote_for_admission(obj)
+        return FeeQuoteSerializer(quote).data if quote is not None else None
+
+    def get_next_actions(self, obj: Admission) -> list[str]:
+        """Empty on list rows — see AdmissionViewSet.get_serializer_context;
+        GET /admissions/{id}/ carries the real list."""
+        from . import services
+
+        if not self.context.get("include_next_actions", True):
+            return []
         request = self.context.get("request")
         user = getattr(request, "user", None) if request else None
         return services.next_actions_for(obj, user)
@@ -190,6 +256,9 @@ class AdmissionSerializer(serializers.ModelSerializer):
 
         if obj.person_id is None:
             return False
+        annotated = getattr(obj, "has_portal_user", None)  # AdmissionViewSet's annotation
+        if annotated is not None:
+            return bool(annotated)
         return User.objects.filter(person_id=obj.person_id).exists()
 
 
@@ -241,9 +310,17 @@ class AdvanceSerializer(serializers.Serializer):
 
 
 class RecordPaymentSerializer(serializers.Serializer):
+    """The Phase 1 fee stub (services.record_payment's own docstring) —
+    Admission.fee_amount itself carries no MinValueValidator (it's a Phase
+    3 rebuild away from a real fee engine), so unlike every other money
+    field in this codebase a negative value here isn't even caught by a
+    model full_clean() downstream — it would just save silently. Guarded
+    here instead, same floor as apps.finance.payment's amount fields.
+    """
+
     reference = serializers.CharField(required=False, allow_blank=True, default="")
     amount = serializers.DecimalField(
-        max_digits=12, decimal_places=2, required=False, allow_null=True
+        max_digits=12, decimal_places=2, required=False, allow_null=True, min_value=0
     )
     payment_method = serializers.ChoiceField(
         choices=list(Admission._meta.get_field("fee_payment_method").choices or []),
@@ -304,3 +381,11 @@ class VerifyPaymentSerializer(serializers.Serializer):
 
 class CancelAdmissionSerializer(serializers.Serializer):
     reason = serializers.CharField()
+
+
+class StartCheckoutResponseSerializer(serializers.Serializer):
+    """`checkout` is null when the fee turned out to be paid already (an
+    earlier window or link) — `admission` has moved on instead."""
+
+    checkout = OnlineCheckoutSerializer(allow_null=True)
+    admission = AdmissionSerializer()

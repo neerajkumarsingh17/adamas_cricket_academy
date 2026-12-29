@@ -6,6 +6,9 @@ from . import views
 
 router = SimpleRouter()
 router.register("iam/roles", views.RoleViewSet, basename="iam-roles")
+router.register(
+    "iam/role-permissions", views.RolePermissionViewSet, basename="iam-role-permissions"
+)
 
 urlpatterns = [
     path("auth/login/", views.LoginView.as_view(), name="auth-login"),
