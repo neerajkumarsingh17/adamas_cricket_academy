@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ doc.title }}</title>
+<style>
+  /* "Design A — Classic ledger". Fonts are self-hosted (pdf_assets/fonts),
+     resolved against the renderer's base_url — never fetched live.
+     Change the look here; every value printed comes from `doc`
+     (apps.finance.payment.invoicing.invoice_document). */
+  @font-face { font-family: "Chivo"; font-weight: 900; src: url("fonts/Chivo-Black.ttf"); }
+  @font-face { font-family: "Source Sans 3"; font-weight: 400; src: url("fonts/SourceSans3-Regular.ttf"); }
+  @font-face { font-family: "Source Sans 3"; font-weight: 600; src: url("fonts/SourceSans3-SemiBold.ttf"); }
+  @font-face { font-family: "Source Sans 3"; font-weight: 700; src: url("fonts/SourceSans3-Bold.ttf"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("fonts/IBMPlexMono-Regular.ttf"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("fonts/IBMPlexMono-Medium.ttf"); }
+
+  @page { size: A4; margin: 16mm 16mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Source Sans 3", sans-serif; font-size: 10.5pt; color: #1f2328;
+    line-height: 1.4; margin: 0;
+  }
+  .mono, .num { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+  .num { text-align: right; white-space: nowrap; }
+  .label {
+    font-family: "Chivo", sans-serif; font-weight: 900; text-transform: uppercase;
+    letter-spacing: 0.06em; font-size: 7.5pt; color: #6b7280;
+  }
+
+  /* Header */
+  .header { display: flex; justify-content: space-between; align-items: flex-start;
+            padding-bottom: 12px; border-bottom: 2px solid #1f2328; }
+  .brand { display: flex; gap: 12px; align-items: flex-start; }
+  .brand img { width: 58px; height: 58px; object-fit: contain; }
+  .legal-name { font-weight: 700; font-size: 19px; line-height: 1.15; letter-spacing: 0.01em; }
+  .brand-name { font-variant: small-caps; font-size: 12px; letter-spacing: 0.12em;
+                color: #4b5563; margin-top: 2px; }
+  .address { font-size: 8.5pt; color: #4b5563; margin-top: 4px; max-width: 330px; }
+  .doc-label { text-align: right; }
+  .doc-label h1 { font-family: "Chivo", sans-serif; font-weight: 900; font-size: 20px;
+                  letter-spacing: 0.08em; margin: 0; }
+  .doc-label .gstin { font-size: 8.5pt; color: #4b5563; margin-top: 4px; }
+  .accent { color: #A6332A; }
+
+  /* Meta block */
+  .meta { display: flex; gap: 24px; margin: 16px 0 18px; }
+  .meta > div { flex: 1; }
+  .meta table { border-collapse: collapse; width: 100%; }
+  .meta td { padding: 2px 0; vertical-align: top; }
+  .meta td.k { width: 42%; }
+  .billed-name { font-weight: 700; font-size: 11.5pt; margin-top: 4px; }
+  .muted { color: #4b5563; }
+
+  /* Pills */
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 8.5pt;
+          font-weight: 600; }
+  .pill-ok { background: #e7f4f1; color: #0C6B5D; }
+  .pill-wait { background: #fdf3e1; color: #8a5a00; }
+
+  /* Line items */
+  table.items { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  table.items th { text-align: left; border-top: 0.5pt solid #1f2328;
+                   border-bottom: 0.5pt solid #1f2328; padding: 6px 6px; }
+  table.items td { border-bottom: 0.5pt solid #d0d4d9; padding: 8px 6px; vertical-align: top; }
+  table.items th.num, table.items td.num { text-align: right; }
+
+  /* Totals */
+  .totals { width: 300px; margin-left: auto; margin-top: 10px; border-collapse: collapse; }
+  .totals td { padding: 4px 6px; }
+  .totals tr.total td { border-top: 1pt solid #1f2328; font-weight: 700; font-size: 12pt;
+                        padding-top: 7px; }
+  .words { text-align: right; font-style: italic; color: #4b5563; margin-top: 6px; font-size: 9.5pt; }
+
+  /* Footer */
+  .footer { display: flex; justify-content: space-between; gap: 24px; margin-top: 34px;
+            padding-top: 10px; border-top: 0.5pt solid #d0d4d9; font-size: 8.5pt; color: #4b5563; }
+  .footer .declaration { max-width: 330px; }
+  .signature { text-align: center; min-width: 180px; }
+  .signature .line { border-top: 0.75pt solid #1f2328; margin-top: 42px; padding-top: 4px;
+                     color: #1f2328; font-weight: 600; }
+  h2.section { margin: 26px 0 6px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <img src="crest.jpg" alt="">
+      <div>
+        <div class="legal-name">{{ doc.company.legal_name }}</div>
+        <div class="brand-name">{{ doc.company.brand_name }}</div>
+        <div class="address">{{ doc.company.address }}<br>{{ doc.company.email }}</div>
+      </div>
+    </div>
+    <div class="doc-label">
+      <h1 class="accent">{{ doc.label }}</h1>
+      {% if doc.badge %}<div style="margin-top: 6px;"><span class="pill pill-{{ doc.badge.tone }}">{{ doc.badge.text }}</span></div>{% endif %}
+      <div class="gstin">GSTIN <span class="mono">{{ doc.company.gstin }}</span></div>
+    </div>
+  </div>
+
+  <div class="meta">
+    <div>
+      <table>
+        {% for row in doc.meta %}
+        <tr><td class="k label">{{ row.label }}</td><td{% if row.mono %} class="mono"{% endif %}>{{ row.value }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <div>
+      <div class="label">{{ doc.party.heading }}</div>
+      <div class="billed-name">{{ doc.party.name }}</div>
+      {% for line in doc.party.lines %}<div{% if not forloop.first %} class="muted"{% endif %}>{{ line }}</div>{% endfor %}
+    </div>
+  </div>
+
+  <table class="items">
+    <thead><tr>{% for col in doc.items.columns %}<th class="label{% if col.num %} num{% endif %}">{{ col.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in doc.items.rows %}
+      <tr>{% for cell in row %}<td class="{% if cell.num %}num{% elif cell.mono %}mono{% endif %}">{{ cell.value }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals">
+    {% for row in doc.totals %}<tr><td>{{ row.label }}</td><td class="num">{{ row.value }}</td></tr>{% endfor %}
+    <tr class="total accent"><td>{{ doc.total.label }}</td><td class="num">{{ doc.total.value }}</td></tr>
+  </table>
+  <div class="words">{{ doc.words }}</div>
+
+  {% if doc.history %}
+  <h2 class="section label">{{ doc.history.title }}</h2>
+  <table class="items">
+    <thead><tr>{% for col in doc.history.columns %}<th class="label{% if col.num %} num{% endif %}">{{ col.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in doc.history.rows %}
+      <tr>{% for cell in row %}<td class="{% if cell.num %}num{% elif cell.mono %}mono{% endif %}">{{ cell.value }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div class="footer">
+    <div class="declaration">{{ doc.declaration }}</div>
+    {% if doc.signature %}
+    <div class="signature">
+      <div class="line">{{ doc.signature.title }}</div>
+      <div>{{ doc.signature.for }}</div>
+    </div>
+    {% endif %}
+  </div>
+</body>
+</html>

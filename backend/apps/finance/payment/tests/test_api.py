@@ -48,7 +48,7 @@ def test_administration_can_record_a_payment(api_client, seeded_roles):
     )
 
     assert response.status_code == 201
-    assert response.data["confirmation_no"].startswith("PCF/")
+    assert response.data["confirmation_no"].startswith("RCT/")
     assert response.data["status"] == "confirmed"
 
 
@@ -85,7 +85,7 @@ def test_accounts_can_settle_a_confirmed_payment(api_client, seeded_roles):
 
     assert response.status_code == 200
     assert response.data["status"] == "settled"
-    assert response.data["invoice_no"].startswith("INV/")
+    assert response.data["invoice_no"].startswith("ACA/")
 
 
 @pytest.mark.django_db
@@ -281,7 +281,7 @@ def test_administration_can_download_a_receipt_for_a_confirmed_payment(api_clien
 
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
-    assert payment.confirmation_no in response["Content-Disposition"]
+    assert payment.confirmation_no.replace("/", "-") in response["Content-Disposition"]
 
 
 @pytest.mark.django_db
@@ -323,7 +323,7 @@ def test_invoice_is_available_once_settled(api_client, seeded_roles):
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
     payment.refresh_from_db()
-    assert payment.invoice_no in response["Content-Disposition"]
+    assert payment.invoice_no.replace("/", "-") in response["Content-Disposition"]
 
 
 @pytest.mark.django_db
@@ -422,3 +422,53 @@ def test_current_fee_reports_the_first_billable_month(api_client, seeded_roles):
     response = api_client.get(f"/api/v1/payments/current-fee/?person={student.person_id}")
 
     assert response.data["first_billing_month"] == "2026-09-01"
+
+
+# --- Payment approvals page --- #
+
+
+@pytest.mark.django_db
+def test_payments_filter_by_date_range_and_approval(api_client, seeded_roles):
+    today = datetime.date.today()
+    yesterday = today - datetime.timedelta(days=1)
+    pending_today = PaymentFactory(payment_date=today)
+    approved_today = PaymentFactory(payment_date=today, status="settled", invoice_no="INV/T/1")
+    PaymentFactory(payment_date=yesterday)
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    def ids(query):
+        response = api_client.get(f"/api/v1/payments/?{query}")
+        assert response.status_code == 200, response.data
+        return {row["id"] for row in response.data["results"]}
+
+    day = f"date_from={today}&date_to={today}"
+    assert ids(day) == {str(pending_today.id), str(approved_today.id)}
+    assert ids(f"{day}&status=confirmed") == {str(pending_today.id)}
+    assert ids(f"{day}&status=settled") == {str(approved_today.id)}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role_code", ["administration", "academy_head"])
+def test_administration_and_academy_head_approve_a_payment_and_the_invoice_is_issued(
+    api_client, seeded_roles, role_code
+):
+    payment = PaymentFactory()
+    approver = _user_with_role(role_code)
+    api_client.force_authenticate(approver)
+
+    invoice_before = api_client.get(f"/api/v1/payments/{payment.id}/invoice.pdf/")
+    response = api_client.post(f"/api/v1/payments/{payment.id}/settle/")
+
+    assert invoice_before.status_code == 409
+    assert response.status_code == 200, response.data
+    assert response.data["status"] == "settled"
+    assert response.data["invoice_no"]
+    assert response.data["settled_by_name"]
+
+
+@pytest.mark.django_db
+def test_a_student_cannot_approve_a_payment(api_client, seeded_roles):
+    payment = PaymentFactory()
+    api_client.force_authenticate(_user_with_role("student"))
+
+    assert api_client.post(f"/api/v1/payments/{payment.id}/settle/").status_code == 403

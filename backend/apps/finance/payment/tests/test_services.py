@@ -31,7 +31,7 @@ def test_record_payment_confirms_immediately_and_mints_confirmation_no():
     )
 
     assert payment.status == PaymentLedgerStatus.CONFIRMED
-    assert payment.confirmation_no.startswith("PCF/")
+    assert payment.confirmation_no.startswith("RCT/")
     assert payment.invoice_no is None
 
 
@@ -74,7 +74,7 @@ def test_mark_settled_mints_invoice_no():
     settled = services.mark_settled(payment, user=user)
 
     assert settled.status == PaymentLedgerStatus.SETTLED
-    assert settled.invoice_no.startswith("INV/")
+    assert settled.invoice_no.startswith("ACA/")
     assert settled.invoiced_at is not None
     assert settled.settled_by == user
 

@@ -15,7 +15,7 @@ DEV_STATIC_OTP = env("DEV_STATIC_OTP", default=None)  # noqa: F405
 # AWS_S3_ENDPOINT_URL="" (present, blank — not merely absent) in .env to
 # opt out and talk to real S3 instead, e.g. when developing against a
 # shared bucket rather than local MinIO.
-AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default="http://localhost:9000")  # noqa: F405
+AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default="http://localhost:9000") or None  # noqa: F405
 
 # Namespaces this environment's uploads within the shared bucket — see
 # AWS_S3_KEY_PREFIX's definition in base.py.

@@ -57,7 +57,9 @@ def _scoped_payments_queryset(user, queryset=None):
     for() alone proves the permission exists, not its scope.
     """
     if queryset is None:
-        queryset = Payment.objects.select_related("person", "payment_type").all()
+        queryset = Payment.objects.select_related(
+            "person", "payment_type", "settled_by__person"
+        ).all()
     if user.scope_for("payment", "view") == "own":
         if user.person_id is None:
             return queryset.none()
@@ -80,7 +82,7 @@ class PaymentListView(generics.ListAPIView):
     serializer_class = PaymentSerializer
     pagination_class = DefaultCursorPagination
     filterset_class = PaymentFilter
-    queryset = Payment.objects.select_related("person", "payment_type").all()
+    queryset = Payment.objects.select_related("person", "payment_type", "settled_by__person").all()
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -213,11 +215,14 @@ class PaymentReceiptPdfView(APIView):
         if payment.status == PaymentLedgerStatus.VOID:
             raise ReceiptNotAvailable()
 
-        from .pdf import render_receipt
+        from . import invoicing
 
-        pdf_bytes = render_receipt(payment)
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'inline; filename="{payment.confirmation_no}.pdf"'
+        response = HttpResponse(
+            invoicing.receipt_pdf_bytes(payment), content_type="application/pdf"
+        )
+        response["Content-Disposition"] = (
+            f'inline; filename="{invoicing.document_file_name(payment.confirmation_no)}"'
+        )
         return response
 
 
@@ -239,11 +244,21 @@ class PaymentInvoicePdfView(APIView):
         if payment.status != PaymentLedgerStatus.SETTLED or not payment.invoice_no:
             raise InvoiceNotAvailable()
 
-        from .pdf import render_invoice
+        from . import invoicing
+        from .models import Invoice
 
-        pdf_bytes = render_invoice(payment)
+        invoice = Invoice.objects.filter(payment=payment).first()
+        if invoice is not None:
+            pdf_bytes = invoicing.invoice_pdf_bytes(invoice)
+        else:
+            # Approved before GST invoicing existed: its original invoice.
+            from .pdf import render_invoice
+
+            pdf_bytes = render_invoice(payment)
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'inline; filename="{payment.invoice_no}.pdf"'
+        response["Content-Disposition"] = (
+            f'inline; filename="{invoicing.document_file_name(payment.invoice_no)}"'
+        )
         return response
 
 

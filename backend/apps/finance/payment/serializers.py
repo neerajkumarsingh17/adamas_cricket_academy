@@ -69,6 +69,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     # person" on every row, so this is always included rather than left
     # off the read shape entirely (as it was before that view existed).
     person_name = serializers.SerializerMethodField()
+    # Who approved it (settled) — shown on the Payment approvals page.
+    settled_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -76,6 +78,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "id",
             "person",
             "person_name",
+            "settled_by_name",
             "payment_type",
             "payment_type_label",
             "billing_period",
@@ -94,6 +97,14 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_person_name(self, obj) -> str:
         return f"{obj.person.first_name} {obj.person.last_name}".strip()
+
+    def get_settled_by_name(self, obj) -> str | None:
+        user = obj.settled_by
+        if user is None:
+            return None
+        if user.person_id:
+            return f"{user.person.first_name} {user.person.last_name}".strip()
+        return user.login_id
 
 
 class OnlinePaymentSerializer(serializers.ModelSerializer):

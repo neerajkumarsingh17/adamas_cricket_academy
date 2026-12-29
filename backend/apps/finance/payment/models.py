@@ -258,3 +258,82 @@ class Payment(AuditedModel):
     def __str__(self) -> str:
         period = f" ({self.billing_period:%B %Y})" if self.billing_period else ""
         return f"{self.confirmation_no}{period}"
+
+
+class DocumentNumberCounter(models.Model):
+    """One row per (series, financial year): the last number issued.
+    Incremented under select_for_update inside the issuing transaction
+    (CLAUDE.md rule 7), so numbers are sequential per FY, restart each
+    1 April, and are never skipped or reused — a rolled-back issue rolls
+    the counter back with it. See invoicing.next_document_number()."""
+
+    series = models.CharField(max_length=8)
+    financial_year = models.CharField(max_length=7)  # "2026-27"
+    last_value = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["series", "financial_year"], name="unique_document_counter"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.series} {self.financial_year}: {self.last_value}"
+
+
+def _invoice_pdf_path(instance: "Invoice", filename: str) -> str:
+    return f"invoices/{instance.financial_year}/{filename}"
+
+
+def _receipt_pdf_path(instance: "Invoice", filename: str) -> str:
+    return f"receipts/{instance.financial_year}/{filename}"
+
+
+class Invoice(AuditedModel):
+    """The GST Tax Invoice for one approved Payment — issued by
+    invoicing.issue_invoice() inside services.mark_settled(), never at the
+    claim stage. Every figure and name printed on the PDF is frozen here
+    at issue, so re-rendering always reproduces the same document.
+
+    The Receipt is the Payment itself (its `confirmation_no`, issued when
+    the money was recorded); once approved, its final PDF references this
+    invoice and is stored in `receipt_pdf`. Amounts are GST-inclusive:
+    `total_value` == the payment's amount.
+    """
+
+    payment = models.OneToOneField(Payment, on_delete=models.PROTECT, related_name="gst_invoice")
+    invoice_number = models.CharField(max_length=20, unique=True)
+    financial_year = models.CharField(max_length=7)
+    date_of_issue = models.DateField()
+    student = models.ForeignKey(
+        "student.Student", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    # Billed To block (frozen): e.g. "Ravi Kumar" /
+    # "Parent/Guardian of Aarav Kumar (AU0001NR)".
+    billed_to_name = models.CharField(max_length=255)
+    billed_to_detail = models.CharField(max_length=255, blank=True)
+    program_label = models.CharField(max_length=255, blank=True)
+    schedule_label = models.CharField(max_length=255, blank=True)
+    description = models.CharField(max_length=255)
+    place_of_supply = models.CharField(max_length=100)
+    taxable_value = models.DecimalField(max_digits=10, decimal_places=2)
+    cgst_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # Set (and CGST/SGST zero) only for an inter-state place of supply.
+    igst_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    total_value = models.DecimalField(max_digits=10, decimal_places=2)
+    # Stored for GST returns; never printed on the PDF.
+    sac_code = models.CharField(max_length=10, default="999659")
+    pdf = models.FileField(upload_to=_invoice_pdf_path, blank=True)
+    receipt_pdf = models.FileField(upload_to=_receipt_pdf_path, blank=True)
+
+    class Meta:
+        ordering = ["-date_of_issue", "-invoice_number"]
+
+    @property
+    def is_inter_state(self) -> bool:
+        return self.igst_amount is not None
+
+    def __str__(self) -> str:
+        return self.invoice_number
