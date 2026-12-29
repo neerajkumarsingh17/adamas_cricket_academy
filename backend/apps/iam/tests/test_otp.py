@@ -231,3 +231,22 @@ def test_msg91_test_numbers_bypass_provider(api_client, msg91_settings):
 
     mock_call.assert_not_called()
     assert response.status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["98765", "abcdefghij", "+", "98765432101234567"])
+def test_an_invalid_mobile_is_a_400_not_a_500(api_client, bad):
+    for url in ("/api/v1/auth/otp/request/", "/api/v1/auth/otp/verify/"):
+        response = api_client.post(url, {"mobile": bad, "otp": "123456"})
+        assert response.status_code == 400, (url, response.data)
+        assert "mobile" in response.data["field_errors"]
+
+
+@pytest.mark.django_db
+def test_msg91_connection_reset_is_503(api_client, msg91_settings):
+    UserFactory(person=PersonFactory(mobile="9876543210"))
+
+    with patch("urllib.request.urlopen", side_effect=ConnectionResetError("reset")):
+        response = api_client.post("/api/v1/auth/otp/request/", {"mobile": "9876543210"})
+
+    assert response.status_code == 503

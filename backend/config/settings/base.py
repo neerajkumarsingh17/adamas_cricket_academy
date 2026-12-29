@@ -169,6 +169,25 @@ STORAGES = {
 
 NOTIFICATION_BACKEND = env("NOTIFICATION_BACKEND", default="console")
 
+# Everything to stdout/stderr so `docker logs` shows it. Without this,
+# Django with DEBUG=False only *emails* 500 tracebacks (to ADMINS, unset
+# here) — production errors were invisible. LOG_LEVEL=DEBUG to dig deeper.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {
+        # Unhandled view exceptions (the 500 tracebacks) are logged here.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
+}
+
 # Login OTP (apps.iam.services). "console" generates the code locally and
 # logs it; "msg91" has MSG91 generate, SMS and verify it (apps.iam.msg91).
 OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")

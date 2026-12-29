@@ -52,7 +52,9 @@ def _call(method: str, path: str, params: dict, body: dict | None = None) -> dic
         # MSG91 reports most failures as {"type": "error"} in the body;
         # a 4xx/5xx with a JSON body is handled the same way.
         payload = exc.read()
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except OSError as exc:
+        # URLError, timeouts, connection reset/refused, TLS failures — all
+        # OSError subclasses. A 503 the user can retry, never a 500.
         logger.error("MSG91 %s %s unreachable: %s", method, path or "/", exc)
         raise OTPProviderUnavailable() from exc
 

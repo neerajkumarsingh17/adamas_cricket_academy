@@ -249,6 +249,12 @@ def send_otp_sms(mobile: str, otp: str) -> None:
     if settings.NOTIFICATION_BACKEND == "console":
         logger.info("OTP for %s: %s (console backend — dev/test only)", mobile, otp)
         return
-    raise NotImplementedError(
-        f"No SMS backend implemented for NOTIFICATION_BACKEND={settings.NOTIFICATION_BACKEND!r}"
+    # Misconfigured server (typically OTP_SMS_BACKEND missing from the
+    # server's .env): a clear log line + 503, not an opaque 500.
+    logger.error(
+        "OTP not sent: OTP_SMS_BACKEND=%r and NOTIFICATION_BACKEND=%r — set "
+        "OTP_SMS_BACKEND=msg91 (plus MSG91_API_KEY, MSG91_TEMPLATE_ID) in this server's .env.",
+        settings.OTP_SMS_BACKEND,
+        settings.NOTIFICATION_BACKEND,
     )
+    raise msg91.OTPProviderUnavailable()
