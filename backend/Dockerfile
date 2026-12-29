@@ -36,7 +36,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 WORKDIR /app
 COPY . .
-RUN chown -R app:app /app
+# Pre-create staticfiles so a fresh named volume mounted here inherits app ownership.
+RUN mkdir -p /app/staticfiles && chown -R app:app /app
 
 USER app
 

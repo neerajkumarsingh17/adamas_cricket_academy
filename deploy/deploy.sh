@@ -89,7 +89,7 @@ echo "==> Waiting for health check"
 HEALTH_HOST="$(grep -E '^ALLOWED_HOSTS=' "$ROOT/backend/.env" | cut -d= -f2- | cut -d, -f1 | tr -d '"'"'"' ')"
 healthy=0
 for _ in $(seq 1 30); do
-  if curl -fsS -o /dev/null -H "Host: $HEALTH_HOST" http://localhost/api/v1/health/; then
+  if curl -fsSk -o /dev/null -H "Host: $HEALTH_HOST" https://localhost/api/v1/health/; then
     healthy=1
     break
   fi

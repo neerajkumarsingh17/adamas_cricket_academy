@@ -52,13 +52,26 @@ waiting to happen.
 
 ```json
 [{
-  "AllowedOrigins": ["https://console.adamascricket.in", "http://localhost:5173"],
+  "AllowedOrigins": [
+    "https://console.adamascricket.in",
+    "http://localhost:5173",
+    "http://16.4.1.224",
+    "http://cricket.adamasunitedsports.com",
+    "https://cricket.adamasunitedsports.com"
+  ],
   "AllowedMethods": ["PUT", "GET"],
   "AllowedHeaders": ["content-type"],
   "ExposeHeaders": ["ETag"],
   "MaxAgeSeconds": 3000
 }]
 ```
+
+`http://16.4.1.224` and the two `cricket.adamasunitedsports.com` entries are
+temporary bridge-state origins (no TLS in front of the EC2 box yet, and this
+domain, not `console.adamascricket.in`, is what's actually serving prod
+right now) — collapse this list down to whichever domain+scheme combination
+turns out to be the real one once that's settled, instead of accumulating
+entries as domains change.
 
 ## IAM
 

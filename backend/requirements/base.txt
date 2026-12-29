@@ -6,6 +6,7 @@ drf-spectacular
 djangorestframework-simplejwt
 psycopg[binary]
 celery
+packaging  # imported by kombu 5.7 redis transport but not declared by it
 redis
 django-storages[boto3]
 Pillow
