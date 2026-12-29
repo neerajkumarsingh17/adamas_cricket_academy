@@ -60,20 +60,30 @@ def test_otp_is_single_use():
 
 
 @pytest.mark.django_db
-def test_no_sms_is_sent_to_a_number_without_a_login(api_client):
-    """Same 200 as a real number (doesn't reveal which numbers have
-    accounts) but no SMS spend, and verify still fails."""
+def test_unregistered_number_is_told_to_register_through_the_academy(api_client):
+    from apps.core.tests.factories import BranchFactory
+
+    BranchFactory(contact_number="+919000012345", is_active=True)
     PersonFactory(mobile="9876543210")  # no User account linked
 
     with patch("apps.iam.services.send_otp_sms") as mock_send:
-        request_response = api_client.post("/api/v1/auth/otp/request/", {"mobile": "9876543210"})
+        response = api_client.post("/api/v1/auth/otp/request/", {"mobile": "9876543210"})
 
-    assert request_response.status_code == 200
+    assert response.status_code == 404
+    assert response.data["code"] == "mobile_not_registered"
+    assert "register through the academy" in response.data["message"]
+    assert "+919000012345" in response.data["message"]
     mock_send.assert_not_called()
-    response = api_client.post(
-        "/api/v1/auth/otp/verify/", {"mobile": "9876543210", "otp": "123456"}
-    )
-    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_without_a_branch_contact_the_setting_is_shown(api_client, settings):
+    settings.ACADEMY_CONTACT_NUMBER = "033-1234-5678"
+
+    response = api_client.post("/api/v1/auth/otp/request/", {"mobile": "9876543210"})
+
+    assert response.status_code == 404
+    assert "033-1234-5678" in response.data["message"]
 
 
 @pytest.mark.django_db

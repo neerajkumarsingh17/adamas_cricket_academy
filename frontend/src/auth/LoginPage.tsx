@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { z } from 'zod'
 import { ApiError, authApi } from '../api/client'
 import { useAuth } from './useAuth'
@@ -13,8 +13,18 @@ const passwordSchema = z.object({
 type PasswordFormValues = z.infer<typeof passwordSchema>
 
 const mobileSchema = z.object({
-  mobile: z.string().min(10, 'Enter a valid mobile number'),
+  mobile: z.string().regex(/^\d{10}$/, 'Enter your 10-digit mobile number'),
 })
+
+// Keeps the field to digits only, max 10. A pasted "+91 98765 43210" or
+// "09876543210" is reduced to its 10-digit number (the +91 is shown as a
+// fixed prefix and added by the server).
+function toTenDigits(raw: string) {
+  const digits = raw.replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1)
+  return digits.slice(0, 10)
+}
 type MobileFormValues = z.infer<typeof mobileSchema>
 
 const otpSchema = z.object({
@@ -104,12 +114,23 @@ export function LoginPage() {
   )
 }
 
-function ErrorBanner({ message }: { message: string | null }) {
+function ErrorBanner({ message, action }: { message: string | null; action?: ReactNode }) {
   if (!message) return null
   return (
     <div className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
       {message}
+      {action && <div className="mt-2">{action}</div>}
     </div>
+  )
+}
+
+// Shown under the "not registered" error (server code mobile_not_registered):
+// the public enquiry form is how a new family registers interest.
+function EnquireLink() {
+  return (
+    <Link to="/enquire" className="font-medium text-orange-700 underline hover:text-orange-800">
+      New to the academy? Submit an enquiry →
+    </Link>
   )
 }
 
@@ -181,6 +202,7 @@ function OtpLoginForm({
   const [step, setStep] = useState<'mobile' | 'otp'>('mobile')
   const [mobile, setMobile] = useState('')
   const [serverError, setServerError] = useState<string | null>(null)
+  const [notRegistered, setNotRegistered] = useState(false)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
 
   const mobileForm = useForm<MobileFormValues>({ resolver: zodResolver(mobileSchema) })
@@ -188,6 +210,7 @@ function OtpLoginForm({
 
   async function onRequestOtp(values: MobileFormValues) {
     setServerError(null)
+    setNotRegistered(false)
     try {
       const response = await authApi.requestOtp({ mobile: values.mobile })
       setMobile(values.mobile)
@@ -195,6 +218,7 @@ function OtpLoginForm({
       setStep('otp')
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : 'Something went wrong.')
+      setNotRegistered(err instanceof ApiError && err.code === 'mobile_not_registered')
     }
   }
 
@@ -208,20 +232,35 @@ function OtpLoginForm({
   }
 
   if (step === 'mobile') {
+    const mobileField = mobileForm.register('mobile')
     return (
       <form onSubmit={mobileForm.handleSubmit(onRequestOtp)} noValidate>
-        <ErrorBanner message={serverError} />
+        <ErrorBanner message={serverError} action={notRegistered ? <EnquireLink /> : undefined} />
         <label htmlFor="mobile" className="mb-1 block text-sm font-medium text-slate-700">
           Mobile number
         </label>
-        <input
-          id="mobile"
-          type="tel"
-          autoComplete="tel"
-          placeholder="98765 43210"
-          className="mb-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
-          {...mobileForm.register('mobile')}
-        />
+        <div className="mb-1 flex rounded-md border border-slate-300 focus-within:border-orange-500 focus-within:ring-1 focus-within:ring-orange-500">
+          <span className="flex items-center border-r border-slate-300 bg-slate-50 px-3 text-sm text-slate-600 rounded-l-md select-none">
+            +91
+          </span>
+          <input
+            id="mobile"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="9876543210"
+            aria-describedby="mobile-hint"
+            className="w-full rounded-r-md px-3 py-2 text-sm focus:outline-none"
+            {...mobileField}
+            onChange={(e) => {
+              e.target.value = toTenDigits(e.target.value)
+              void mobileField.onChange(e)
+            }}
+          />
+        </div>
+        <p id="mobile-hint" className="mb-1 text-xs text-slate-500">
+          10 digits, numbers only
+        </p>
         {mobileForm.formState.errors.mobile && (
           <p className="mb-3 text-xs text-red-600">
             {mobileForm.formState.errors.mobile.message}

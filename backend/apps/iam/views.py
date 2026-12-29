@@ -46,9 +46,8 @@ class OTPRequestView(APIView):
         serializer.is_valid(raise_exception=True)
         mobile = normalize_mobile_e164(serializer.validated_data["mobile"])
 
-        # A number with no login can never verify, so no (paid) SMS is sent
-        # to it — but the response is identical, so this doesn't reveal
-        # which numbers have accounts. Rate-limited the same either way.
+        # A number with no login gets a 404 "not registered — contact the
+        # academy" (academy rule) and no SMS. Rate-limited the same either way.
         request_otp(mobile, send=OTPVerifyView._find_user_by_mobile(mobile) is not None)
 
         return Response({"detail": "OTP sent.", "expires_in": otp_ttl_seconds()})
