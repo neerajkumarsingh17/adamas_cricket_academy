@@ -169,7 +169,8 @@ class CurrentFeeView(APIView):
         person_id = request.query_params.get("person")
         person = Person.objects.filter(pk=person_id).first() if person_id else None
         amount = self_pay.monthly_fee_for(person) if person else None
-        return Response(CurrentFeeSerializer({"amount": amount}).data)
+        first = self_pay.first_billing_month(person) if person else None
+        return Response(CurrentFeeSerializer({"amount": amount, "first_billing_month": first}).data)
 
 
 class PaymentSettleView(APIView):

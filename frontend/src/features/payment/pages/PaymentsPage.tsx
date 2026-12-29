@@ -9,6 +9,7 @@ import { Can } from '../../../components/Can'
 import { Card } from '../../../components/Card'
 import { Field, inputClass } from '../../../components/Field'
 import { type CollectionMethod, PaymentMethodPicker } from '../../../components/PaymentMethodPicker'
+import { formatMonth } from '../../../lib/dates'
 import { randomId } from '../../../lib/id'
 import { openGatewayCheckout } from '../../../lib/paymentGateways'
 import { PageHeader } from '../../../components/PageHeader'
@@ -86,6 +87,7 @@ function RecordPaymentForm() {
     watch,
     reset,
     setValue,
+    getValues,
     setError,
     formState: { errors },
   } = useForm<FormValues>({
@@ -102,13 +104,27 @@ function RecordPaymentForm() {
   // apps.finance.payment.serializers.CurrentFeeSerializer's docstring).
   // Re-fires only when person/type change, not on every keystroke, so it
   // never fights a manual override afterward.
+  // Earliest month a monthly fee can be recorded for ("YYYY-MM"): the
+  // student's admission month — nothing before it (server enforces too).
+  const [firstMonth, setFirstMonth] = useState<string | null>(null)
   useEffect(() => {
+    setFirstMonth(null)
     if (!person || !needsBillingPeriod) return
     let cancelled = false
     paymentApi
       .currentFee(person.id)
       .then((fee) => {
-        if (!cancelled && fee.amount !== null) setValue('amount', fee.amount)
+        if (cancelled) return
+        if (fee.amount !== null) setValue('amount', fee.amount)
+        const first = fee.first_billing_month ? fee.first_billing_month.slice(0, 7) : null
+        setFirstMonth(first)
+        const chosen = getValues('billing_period')
+        if (first && (!chosen || chosen < first)) {
+          // Default to this month, or the joining month if that's later.
+          const now = new Date()
+          const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+          setValue('billing_period', thisMonth > first ? thisMonth : first)
+        }
       })
       .catch(() => {
         // No default available (not a student, no active enrolment, or
@@ -117,7 +133,7 @@ function RecordPaymentForm() {
     return () => {
       cancelled = true
     }
-  }, [person, needsBillingPeriod, setValue])
+  }, [person, needsBillingPeriod, setValue, getValues])
 
   async function onSubmit(values: FormValues) {
     if (!person) {
@@ -233,7 +249,17 @@ function RecordPaymentForm() {
           </Field>
           {needsBillingPeriod && (
             <Field label="Billing month" error={errors.billing_period?.message}>
-              <input type="month" className={inputClass} {...register('billing_period')} />
+              <input
+                type="month"
+                min={firstMonth ?? undefined}
+                className={inputClass}
+                {...register('billing_period')}
+              />
+              {firstMonth && (
+                <span className="mt-1 block text-xs text-gray-500">
+                  From the joining month ({formatMonth(`${firstMonth}-01`)}) onwards.
+                </span>
+              )}
             </Field>
           )}
         </div>

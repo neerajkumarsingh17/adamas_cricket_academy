@@ -477,3 +477,61 @@ def test_paid_months_before_the_first_unpaid_one_are_not_shown(seeded_roles, fak
     months = client.get(URL).data["months"]
 
     assert months[0] == {"billing_period": _this_month().isoformat(), "status": "due"}
+
+
+# --- Closing the checkout window, then paying again --- #
+
+
+@pytest.mark.django_db
+def test_closing_the_window_without_paying_lets_the_same_months_be_paid_again(
+    seeded_roles, fake_gateway
+):
+    client, user = _student_client()
+    first = _pay(client, _this_month())
+    assert first.status_code == 200, first.data
+
+    # The window was closed: the gateway has no payment on that order.
+    again = _pay(client, _this_month())
+
+    assert again.status_code == 200, again.data
+    assert again.data["online_payment"]["id"] != first.data["online_payment"]["id"]
+    assert OnlinePayment.objects.get(pk=first.data["online_payment"]["id"]).status == "cancelled"
+    assert not Payment.objects.filter(person=user.person).exists()
+
+
+@pytest.mark.django_db
+def test_an_earlier_window_that_did_take_the_money_is_not_charged_twice(seeded_roles, fake_gateway):
+    from apps.finance.payment.gateways.base import GatewayStatus
+
+    client, user = _student_client()
+    first = _pay(client, _this_month(), _month(1))
+    order = OnlinePayment.objects.get(pk=first.data["online_payment"]["id"]).gateway_id
+    # Paid at the gateway (e.g. UPI went through as the window closed),
+    # but the browser never reported it.
+    fake_gateway.statuses[order] = GatewayStatus(state="paid", payment_id="pay_late")
+
+    again = _pay(client, _this_month(), _month(1))
+
+    assert again.status_code == 409
+    assert again.data["code"] == "earlier_payment_completed"
+    assert "went through" in again.data["message"]
+    assert OnlinePayment.objects.filter(person=user.person).count() == 1  # no 2nd window
+    assert set(
+        Payment.objects.filter(person=user.person).values_list("billing_period", flat=True)
+    ) == {_this_month(), _month(1)}
+
+
+@pytest.mark.django_db
+def test_the_month_grid_picks_up_a_payment_that_went_through_after_the_window_closed(
+    seeded_roles, fake_gateway
+):
+    from apps.finance.payment.gateways.base import GatewayStatus
+
+    client, _ = _student_client()
+    first = _pay(client, _this_month())
+    order = OnlinePayment.objects.get(pk=first.data["online_payment"]["id"]).gateway_id
+    fake_gateway.statuses[order] = GatewayStatus(state="paid", payment_id="pay_late")
+
+    grid = client.get(URL)
+
+    assert grid.data["months"][0]["status"] == "paid"

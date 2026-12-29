@@ -9,16 +9,34 @@ existing ledger flow in `online`.
 """
 
 import datetime
+import logging
 from decimal import Decimal
 
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.core.models import PaymentType
 
 from . import online
-from .gateways import online_enabled
-from .models import OnlinePayment, OnlinePaymentKind, Payment, PaymentLedgerStatus
+from .gateways import GatewayError, online_enabled
+from .models import (
+    OnlinePayment,
+    OnlinePaymentKind,
+    OnlinePaymentStatus,
+    Payment,
+    PaymentLedgerStatus,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class EarlierPaymentCompleted(APIException):
+    """409: the previous checkout window actually took the money (the
+    gateway says so), so its months are now recorded — no new window."""
+
+    status_code = 409
+    default_code = "earlier_payment_completed"
+    default_detail = "Your earlier payment went through and is now recorded."
 
 
 def _active_student(person):
@@ -30,6 +48,32 @@ def _active_student(person):
         .order_by("-admission_date")
         .first()
     )
+
+
+def first_billing_month(person) -> datetime.date | None:
+    """The first month a student can be billed for: their admission month.
+    Nothing before it — the student wasn't at the academy yet. None when
+    the person isn't an active student (no rule to apply)."""
+    student = _active_student(person) if person is not None else None
+    if student is None or student.admission_date is None:
+        return None
+    return student.admission_date.replace(day=1)
+
+
+def assert_not_before_admission(person, billing_period: datetime.date | None) -> None:
+    """Refuse a monthly-fee month before the student's admission month —
+    used by every way staff record or collect a month (desk, online
+    checkout, payment link)."""
+    first = first_billing_month(person)
+    if billing_period and first and billing_period < first:
+        raise ValidationError(
+            {
+                "billing_period": [
+                    f"This student joined in {first:%B %Y} — choose {first:%B %Y} or a later month."
+                ]
+            },
+            code="before_admission",
+        )
 
 
 def monthly_fee_for(person) -> Decimal | None:
@@ -135,11 +179,39 @@ def month_rows(person) -> list[dict]:
     ]
 
 
-def quote(person) -> dict:
+def _settle_open_checkouts(person) -> list[OnlinePayment]:
+    """Ask the gateway about this person's still-open monthly-fee
+    checkouts and record any that were actually paid — e.g. the window was
+    closed just as a UPI/net-banking payment went through, so the browser
+    never reported it. Returns the attempts that turned out paid. Costs a
+    gateway call only while an attempt is open (normally none)."""
+    payment_type = monthly_payment_type()
+    if person is None or payment_type is None:
+        return []
+    open_ids = list(
+        online.open_attempts(
+            OnlinePayment.objects.filter(person=person, payment_type=payment_type)
+        ).values_list("pk", flat=True)
+    )
+    if not open_ids:
+        return []
+    online.sync_all(OnlinePayment.objects.filter(pk__in=open_ids))
+    return list(OnlinePayment.objects.filter(pk__in=open_ids, status=OnlinePaymentStatus.PAID))
+
+
+def quote(person, *, sync: bool = True) -> dict:
     """What My payments shows: the months the student can pay online now
     (arrears first, then this month and up to ADVANCE_MONTHS ahead) with
     each one's status, the monthly fee, and — when nothing can be paid — a
-    student-readable reason. Months are paid strictly in order (start())."""
+    student-readable reason. Months are paid strictly in order (start()).
+    `sync` first records any open checkout the gateway says was paid, so
+    the grid never offers a month that's already been charged."""
+    if sync:
+        try:
+            _settle_open_checkouts(person)
+        except GatewayError:
+            # Gateway unreachable — show the grid anyway; start() re-checks.
+            logger.warning("Could not sync open checkouts", exc_info=True)
     base = {
         "available": False,
         "reason": "",
@@ -213,8 +285,27 @@ def start(person, *, months: list[datetime.date], user) -> tuple[OnlinePayment, 
     """Open one gateway checkout for the chosen months, at today's monthly
     fee per month. The months must be the next unpaid ones in order
     (_assert_in_order). Any earlier unfinished checkout of this student's
-    is closed first (one payment window at a time)."""
-    q = quote(person)
+    is closed first (one payment window at a time).
+
+    The earlier checkout is checked with the gateway *before* working out
+    the unpaid months: if it actually took the money, those months are
+    recorded and the student is told — never a second window (and a
+    second charge) for the same months."""
+    settled = _settle_open_checkouts(person)
+    if settled:
+        recorded: set[datetime.date] = set()
+        for attempt in settled:
+            recorded.update(attempt.billing_periods or [])
+            if attempt.billing_period is not None:
+                recorded.add(attempt.billing_period)
+        label = ", ".join(f"{m:%B %Y}" for m in sorted(recorded)) or "your earlier payment"
+        raise EarlierPaymentCompleted(
+            f"Your earlier payment for {label} went through and is now recorded "
+            "— no need to pay it again. Check the months below and pay any that "
+            "are still due."
+        )
+
+    q = quote(person, sync=False)
     if not q["available"]:
         raise ValidationError({"detail": q["reason"]}, code="cannot_pay_online")
 
@@ -225,9 +316,8 @@ def start(person, *, months: list[datetime.date], user) -> tuple[OnlinePayment, 
     payment_type = monthly_payment_type()
     if payment_type is None:  # retired between quote() and here
         raise ValidationError({"detail": "Your monthly fee isn't set up yet."})
-    open_attempts = OnlinePayment.objects.filter(person=person, payment_type=payment_type)
-    online.sync_all(open_attempts)
-    online.close_all(open_attempts)
+    # Still-open earlier windows (checked above: not paid) stop here.
+    online.close_all(OnlinePayment.objects.filter(person=person, payment_type=payment_type))
 
     period_label = (
         f"{chosen[0]:%B %Y}"

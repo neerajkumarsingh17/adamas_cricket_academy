@@ -379,3 +379,46 @@ def test_parent_can_download_their_childs_receipt(api_client, seeded_roles):
     response = api_client.get(f"/api/v1/payments/{payment.id}/receipt.pdf/")
 
     assert response.status_code == 200
+
+
+def _record_month(api_client, person, payment_type, month: str):
+    return api_client.post(
+        "/api/v1/payments/record/",
+        {
+            "person": str(person.id),
+            "payment_type": str(payment_type.id),
+            "billing_period": month,
+            "amount": "3500.00",
+            "payment_mode": "upi",
+            "reference_no": "UTR1",
+            "payment_date": datetime.date.today().isoformat(),
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_a_month_before_the_students_admission_cannot_be_recorded(api_client, seeded_roles):
+    from apps.admissions.student.tests.factories import StudentFactory
+
+    student = StudentFactory(admission_date=datetime.date(2026, 9, 15), person=PersonFactory())
+    payment_type = PaymentTypeFactory(is_recurring=True)
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    before = _record_month(api_client, student.person, payment_type, "2026-08-01")
+    joining_month = _record_month(api_client, student.person, payment_type, "2026-09-01")
+
+    assert before.status_code == 400
+    assert "September 2026" in before.data["field_errors"]["billing_period"][0]
+    assert joining_month.status_code == 201, joining_month.data
+
+
+@pytest.mark.django_db
+def test_current_fee_reports_the_first_billable_month(api_client, seeded_roles):
+    from apps.admissions.student.tests.factories import StudentFactory
+
+    student = StudentFactory(admission_date=datetime.date(2026, 9, 15), person=PersonFactory())
+    api_client.force_authenticate(_user_with_role("administration"))
+
+    response = api_client.get(f"/api/v1/payments/current-fee/?person={student.person_id}")
+
+    assert response.data["first_billing_month"] == "2026-09-01"

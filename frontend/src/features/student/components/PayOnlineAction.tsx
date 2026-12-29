@@ -122,11 +122,23 @@ export function PayOnlineAction({ childId }: { childId?: string } = {}) {
         queryKey: childId ? ['parent', 'children', childId, 'payments'] : ['students', 'me', 'payments'],
       })
     } catch (e) {
-      setError(
-        e instanceof ApiError || e instanceof Error
-          ? e.message
-          : 'The payment could not be completed. Please try again.',
-      )
+      if (e instanceof ApiError && e.code === 'earlier_payment_completed') {
+        // The window closed earlier actually took the money — now recorded.
+        setPaid(e.message)
+        setCount(null)
+      } else {
+        setError(
+          e instanceof ApiError || e instanceof Error
+            ? e.message
+            : 'The payment could not be completed. Please try again.',
+        )
+      }
+      // Closed / failed window or a late success: re-read the months from
+      // the server (it re-checks any open checkout with the gateway), so
+      // the grid never shows a stale "due" for a month that's been paid.
+      await queryClient.invalidateQueries({
+        queryKey: childId ? ['parent', 'children', childId, 'payments'] : ['students', 'me', 'payments'],
+      })
     } finally {
       setBusy(false)
     }
