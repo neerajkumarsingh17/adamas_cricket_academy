@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 from apps.admissions.admission.tests.factories import AdmissionIntakeFactory
 from apps.admissions.student.tests.factories import StudentFactory
 from apps.core.tests.factories import FeeStructureFactory, PaymentTypeFactory
-from apps.finance.payment.models import Payment, PaymentLedgerStatus, PaymentMode
+from apps.finance.payment.models import OnlinePayment, Payment, PaymentLedgerStatus, PaymentMode
 from apps.iam.models import Role, UserRole
 from apps.iam.tests.factories import UserFactory
 from apps.people.tests.factories import PersonFactory
@@ -249,13 +249,32 @@ def test_no_gateway_configured_means_no_online_payment(seeded_roles, settings):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("role_code", ["parent", "coach", "accounts"])
+@pytest.mark.parametrize("role_code", ["coach", "accounts"])
 def test_roles_without_pay_own_fees_cannot_use_it(seeded_roles, fake_gateway, role_code):
     client = APIClient()
     client.force_authenticate(_user_with_role(role_code))
 
     assert client.get(URL).status_code == 403
     assert _pay(client, _this_month()).status_code == 403
+
+
+@pytest.mark.django_db
+def test_a_parent_cannot_pay_through_the_students_own_endpoint(seeded_roles, fake_gateway):
+    """Parents hold payment_self so they can pay for a child
+    (parents/me/children/{id}/payments/pay-online/). This student-only
+    "me" endpoint always uses the login's own person — a parent has no
+    student fee there, so nothing is payable and no checkout opens."""
+    client = APIClient()
+    client.force_authenticate(_user_with_role("parent"))
+
+    quote = client.get(URL)
+    pay = _pay(client, _this_month())
+
+    assert quote.status_code == 200
+    assert quote.data["available"] is False
+    assert quote.data["months"] == []
+    assert pay.status_code == 400
+    assert OnlinePayment.objects.count() == 0
 
 
 @pytest.mark.django_db
