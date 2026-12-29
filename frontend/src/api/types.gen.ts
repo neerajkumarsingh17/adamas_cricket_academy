@@ -6197,6 +6197,7 @@ export interface components {
             /** Format: uuid */
             readonly person: string;
             readonly person_name: string;
+            readonly settled_by_name: string | null;
             /** Format: uuid */
             readonly payment_type: string;
             readonly payment_type_label: string;
@@ -10252,8 +10253,18 @@ export interface operations {
             query?: {
                 /** @description The pagination cursor value. */
                 cursor?: string;
+                date_from?: string;
+                date_to?: string;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                /**
+                 * @description * `upi` - UPI
+                 *     * `cash` - Cash
+                 *     * `cheque` - Cheque
+                 *     * `online_transfer` - Online transfer
+                 *     * `gateway` - Online (payment gateway)
+                 */
+                payment_mode?: "cash" | "cheque" | "gateway" | "online_transfer" | "upi";
                 payment_type?: string;
                 /**
                  * @description * `confirmed` - Confirmed

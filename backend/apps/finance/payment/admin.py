@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import admin
 
 from . import services
-from .models import AdmissionPayment, Payment, PaymentLedgerStatus
+from .models import AdmissionPayment, Invoice, Payment, PaymentLedgerStatus
 
 _PAYMENT_ADD_FIELDS = [
     "person",
@@ -157,3 +157,33 @@ class PaymentAdmin(admin.ModelAdmin):
                 f"{skipped} payment(s) skipped — not in 'confirmed' status.",
                 level="warning",
             )
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    """Read-only: an issued GST invoice is never edited (its figures are
+    frozen at issue). Listed here for GST returns (SAC code included)."""
+
+    list_display = [
+        "invoice_number",
+        "date_of_issue",
+        "billed_to_name",
+        "place_of_supply",
+        "taxable_value",
+        "cgst_amount",
+        "sgst_amount",
+        "igst_amount",
+        "total_value",
+        "sac_code",
+    ]
+    list_filter = ["financial_year", "place_of_supply"]
+    search_fields = ["invoice_number", "billed_to_name", "payment__confirmation_no"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

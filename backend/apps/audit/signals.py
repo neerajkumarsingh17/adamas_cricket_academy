@@ -12,6 +12,7 @@ import decimal
 import uuid
 from typing import Any
 
+from django.db.models.fields.files import FieldFile
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
@@ -32,6 +33,10 @@ def _json_safe(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, (decimal.Decimal, uuid.UUID)):
         return str(value)
+    # FileField / ImageField: the stored path, not the file object (e.g.
+    # payment.Invoice.pdf once its PDF is saved to storage).
+    if isinstance(value, FieldFile):
+        return value.name or ""
     # ArrayField / JSONField values (e.g. OnlinePayment.billing_periods, a
     # list of dates) — made safe element by element.
     if isinstance(value, (list, tuple)):

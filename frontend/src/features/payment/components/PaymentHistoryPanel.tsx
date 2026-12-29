@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
-import { Pill } from '../../../components/Pill'
-import { formatDate, formatMonth, formatRupees } from '../../../lib/dates'
-import type { PaymentHistoryResponse } from '../api/payment'
-import { PaymentDocumentActions } from './PaymentDocumentActions'
+import type { ReactNode } from "react";
+import { Pill } from "../../../components/Pill";
+import { formatDate, formatMonth, formatRupees } from "../../../lib/dates";
+import type { PaymentHistoryResponse } from "../api/payment";
+import { PaymentDocumentActions } from "./PaymentDocumentActions";
 
 // The self-service payment history — current month's status first, then
 // one year of month-by-month history at a time (the current year until
@@ -16,15 +16,15 @@ export function PaymentHistoryPanel({
   isLoadingYear = false,
   currentMonthAction,
 }: {
-  data: PaymentHistoryResponse
+  data: PaymentHistoryResponse;
   /** Omit to hide the year picker. */
-  onYearChange?: (year: number) => void
+  onYearChange?: (year: number) => void;
   /** True while another year is loading; the current rows stay visible. */
-  isLoadingYear?: boolean
+  isLoadingYear?: boolean;
   /** Shown beside this month's status, e.g. the student's "Pay online". */
-  currentMonthAction?: ReactNode
+  currentMonthAction?: ReactNode;
 }) {
-  const count = data.history.length
+  const count = data.history.length;
 
   return (
     <div className="space-y-5">
@@ -39,20 +39,25 @@ export function PaymentHistoryPanel({
             </div>
             <Pill label={data.current_month.status} />
           </div>
-          {currentMonthAction && <div className="mt-3">{currentMonthAction}</div>}
+          {currentMonthAction && (
+            <div className="mt-3">{currentMonthAction}</div>
+          )}
         </div>
       )}
 
       <section aria-labelledby="payment-history-heading">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 id="payment-history-heading" className="text-sm font-semibold text-gray-900">
+            <h2
+              id="payment-history-heading"
+              className="text-sm font-semibold text-gray-900"
+            >
               Payment history
             </h2>
             <p className="text-xs text-gray-500" aria-live="polite">
               {isLoadingYear
                 ? `Loading ${data.year}…`
-                : `${count} ${count === 1 ? 'payment' : 'payments'} in ${data.year}`}
+                : `${count} ${count === 1 ? "payment" : "payments"} in ${data.year}`}
             </p>
           </div>
           {onYearChange && data.years.length > 1 && (
@@ -73,7 +78,11 @@ export function PaymentHistoryPanel({
           )}
         </div>
 
-        <div className={isLoadingYear ? 'opacity-60 transition-opacity' : undefined}>
+        <div
+          className={
+            isLoadingYear ? "opacity-60 transition-opacity" : undefined
+          }
+        >
           {count === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
               No payments in {data.year}.
@@ -86,10 +95,12 @@ export function PaymentHistoryPanel({
                     <div>
                       <p className="text-sm font-medium text-gray-900">
                         {payment.payment_type_label}
-                        {payment.billing_period && ` · ${formatMonth(payment.billing_period)}`}
+                        {payment.billing_period &&
+                          ` · ${formatMonth(payment.billing_period)}`}
                       </p>
                       <p className="text-xs text-gray-500">
-                        {formatRupees(payment.amount)} · Paid {formatDate(payment.payment_date)}
+                        {formatRupees(payment.amount)} · Paid{" "}
+                        {formatDate(payment.payment_date)}
                       </p>
                     </div>
                     <Pill label={payment.status} />
@@ -108,5 +119,5 @@ export function PaymentHistoryPanel({
         </div>
       </section>
     </div>
-  )
+  );
 }

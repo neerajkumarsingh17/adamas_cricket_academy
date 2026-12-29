@@ -19,8 +19,13 @@ RUN pip install --no-cache-dir -r requirements/prod.txt
 
 FROM python:3.12-slim AS runtime
 
+# libpango/libharfbuzz: WeasyPrint's text layout for invoice/receipt PDFs.
+# Fonts are bundled in the app (apps/finance/payment/pdf_assets/fonts).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libharfbuzz-subset0 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system app \
     && useradd --system --gid app --create-home --home-dir /home/app app

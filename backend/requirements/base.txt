@@ -11,4 +11,8 @@ redis
 django-storages[boto3]
 Pillow
 reportlab
+# GST Tax Invoice / Receipt PDFs (apps.finance.payment.invoicing): HTML/CSS
+# templates rendered to PDF, so the "Classic ledger" design matches exactly.
+# Needs Pango + HarfBuzz system libraries (see Dockerfile runtime stage).
+weasyprint==66.0
 qrcode

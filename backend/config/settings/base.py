@@ -143,7 +143,9 @@ CELERY_BEAT_SCHEDULE = {
 # unset in staging/production, so boto3 talks to real S3. No code branches on it.
 AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME", default="")
 AWS_S3_REGION_NAME = env("AWS_S3_REGION_NAME", default="ap-south-1")
-AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default=None)
+# Blank (present but empty in .env) means real AWS S3 — None for boto3/
+# django-storages, which reject "" as "Invalid endpoint".
+AWS_S3_ENDPOINT_URL = env("AWS_S3_ENDPOINT_URL", default="") or None
 AWS_DEFAULT_ACL = None
 AWS_QUERYSTRING_EXPIRE = 300
 AWS_S3_FILE_OVERWRITE = False
@@ -185,25 +187,10 @@ LOGGING = {
     "loggers": {
         # Unhandled view exceptions (the 500 tracebacks) are logged here.
         "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
-    },
-}
-
-# Everything to stdout/stderr so `docker logs` shows it. Without this,
-# Django with DEBUG=False only *emails* 500 tracebacks (to ADMINS, unset
-# here) — production errors were invisible. LOG_LEVEL=DEBUG to dig deeper.
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
-    },
-    "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
-    },
-    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
-    "loggers": {
-        # Unhandled view exceptions (the 500 tracebacks) are logged here.
-        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+        # PDF rendering (invoices/receipts): font subsetting logs every step
+        # at INFO/DEBUG — keep only real problems.
+        "fontTools": {"level": "WARNING"},
+        "weasyprint": {"level": "WARNING"},
     },
 }
 
@@ -219,6 +206,27 @@ OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")
 # Shown on the login screen when a mobile number isn't registered, only if
 # no active Branch has a contact_number set (Branch master data wins).
 ACADEMY_CONTACT_NUMBER = env("ACADEMY_CONTACT_NUMBER", default="")
+
+# GST Tax Invoice / Receipt header (apps.finance.payment.invoicing). The
+# defaults are the academy's own details; override any of them in .env —
+# a new address or GSTIN needs no code release.
+ACADEMY_LEGAL_NAME = env("ACADEMY_LEGAL_NAME", default="ADAMAS UNITED SPORTS PRIVATE LIMITED")
+ACADEMY_BRAND_NAME = env("ACADEMY_BRAND_NAME", default="ADAMAS CRICKET ACADEMY")
+ACADEMY_ADDRESS = env(
+    "ACADEMY_ADDRESS",
+    default=(
+        "2nd Floor, Khalil House, Haute Street Corporate Park, Topsia Rd, Seal Lane, "
+        "Topsia, Kolkata, West Bengal 700046"
+    ),
+)
+ACADEMY_EMAIL = env("ACADEMY_EMAIL", default="cricketacademy@adamasunitedsports.com")
+ACADEMY_GSTIN = env("ACADEMY_GSTIN", default="19ABACA5780D1ZQ")
+# The academy's own state: a payer here is billed CGST 9% + SGST 9%,
+# anyone else IGST 18%. A blank state on the payer counts as home state.
+ACADEMY_HOME_STATE = env("ACADEMY_HOME_STATE", default="West Bengal")
+ACADEMY_HOME_STATE_ALIASES = {"wb", "west bengal", "w.b.", "westbengal"}
+# Stored on every invoice for GST returns; never printed on the PDF.
+INVOICE_SAC_CODE = env("INVOICE_SAC_CODE", default="999659")
 MSG91_API_KEY = env("MSG91_API_KEY", default="")
 MSG91_TEMPLATE_ID = env("MSG91_TEMPLATE_ID", default="")
 # OTP validity in minutes — sent to MSG91 as otp_expiry and as the DLT

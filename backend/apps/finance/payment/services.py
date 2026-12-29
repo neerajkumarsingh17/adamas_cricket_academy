@@ -9,12 +9,12 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.core.services.numbering import next_number
-
-from .models import Payment, PaymentLedgerStatus, PaymentMode
+from .invoicing import RECEIPT_SERIES, issue_invoice, next_document_number
+from .models import Payment, PaymentLedgerStatus
 from .state import PaymentStateMachine
 
 
+@transaction.atomic
 def record_payment(
     person,
     *,
@@ -53,7 +53,8 @@ def record_payment(
         payment_date=payment_date,
         recorded_by=user,
         idempotency_key=idempotency_key,
-        confirmation_no=next_number("PCF"),
+        # The Receipt number (RCT/{FY}/00001) — issued with the payment.
+        confirmation_no=next_document_number(RECEIPT_SERIES),
     )
     # PaymentStateMachine.apply() is still run (even though `status`
     # already defaults to CONFIRMED) so this creation path goes through
@@ -80,16 +81,19 @@ def record_payment(
 
 @transaction.atomic
 def mark_settled(payment: Payment, *, user) -> Payment:
-    """confirmed -> settled. Mints invoice_no from the INV series only
-    now — "Invoice... issued only after the payment is confirmed as
-    settled" (spec §4).
+    """confirmed -> settled ("approved" on the Payment approvals page).
+    Issues the GST Tax Invoice only now — never at the claim stage.
     """
     machine = PaymentStateMachine(payment)
     machine.apply(PaymentLedgerStatus.SETTLED, user=user)
-    payment.invoice_no = next_number("INV")
-    payment.invoiced_at = timezone.now()
     payment.settled_by = user
-    payment.save(update_fields=["status", "invoice_no", "invoiced_at", "settled_by", "updated_at"])
+    payment.save(update_fields=["status", "settled_by", "updated_at"])
+    # The GST Tax Invoice (ACA/{FY}/00001) — only ever issued here, on
+    # approval; its number is mirrored onto the payment for lists.
+    invoice = issue_invoice(payment)
+    payment.invoice_no = invoice.invoice_number
+    payment.invoiced_at = timezone.now()
+    payment.save(update_fields=["invoice_no", "invoiced_at", "updated_at"])
     return payment
 
 
@@ -134,13 +138,8 @@ def admission_fee_paid(admission, admission_payment, *, user) -> Payment:
         reference_no=admission_payment.receipt_no,
         idempotency_key=f"admission-fee:{admission_payment.id}",
     )
-    # Paid online: the gateway already verified it, so it is settled (and
-    # invoiced) straight away rather than waiting for a manual step.
-    if (
-        admission_payment.payment_mode == PaymentMode.GATEWAY
-        and payment.status == PaymentLedgerStatus.CONFIRMED
-    ):
-        payment = mark_settled(payment, user=user)
+    # Every payment — online included — stays CONFIRMED (receipt only)
+    # until approved on the Payment approvals page (mark_settled).
     return payment
 
 

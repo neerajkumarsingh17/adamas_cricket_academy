@@ -71,7 +71,7 @@ def test_a_parent_pays_the_childs_month_and_it_lands_on_the_childs_ledger(
     assert confirmed.status_code == 200, confirmed.data
     payment = Payment.objects.get(person=child.person)
     assert payment.amount == Decimal("2500.00")
-    assert payment.status == PaymentLedgerStatus.SETTLED
+    assert payment.status == PaymentLedgerStatus.CONFIRMED  # invoice after approval
     assert not Payment.objects.filter(person=parent.person).exists()
 
 

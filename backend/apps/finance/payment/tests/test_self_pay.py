@@ -80,7 +80,7 @@ def test_a_student_sees_this_month_and_the_next_12_with_the_fee(seeded_roles, fa
 
 
 @pytest.mark.django_db
-def test_a_student_pays_this_month_online_and_it_is_recorded_and_settled(
+def test_a_student_pays_this_month_online_and_it_is_recorded_for_approval(
     seeded_roles, fake_gateway
 ):
     client, user = _student_client()
@@ -96,7 +96,9 @@ def test_a_student_pays_this_month_online_and_it_is_recorded_and_settled(
     assert payment.amount == Decimal("2500.00")
     assert payment.billing_period == _this_month()
     assert payment.payment_mode == PaymentMode.GATEWAY
-    assert payment.status == PaymentLedgerStatus.SETTLED
+    # Receipt now; invoice only once the academy approves it.
+    assert payment.status == PaymentLedgerStatus.CONFIRMED
+    assert payment.invoice_no is None
 
     months = client.get(URL).data["months"]
     assert months[0]["status"] == "paid"
@@ -104,7 +106,7 @@ def test_a_student_pays_this_month_online_and_it_is_recorded_and_settled(
 
 
 @pytest.mark.django_db
-def test_several_months_in_one_payment_become_one_settled_payment_each(seeded_roles, fake_gateway):
+def test_several_months_in_one_payment_become_one_payment_each(seeded_roles, fake_gateway):
     client, user = _student_client()
     chosen = [_month(0), _month(1), _month(2), _month(3)]
 
@@ -116,8 +118,8 @@ def test_several_months_in_one_payment_become_one_settled_payment_each(seeded_ro
     payments = Payment.objects.filter(person=user.person).order_by("billing_period")
     assert [p.billing_period for p in payments] == chosen
     assert {p.amount for p in payments} == {Decimal("2500.00")}
-    assert {p.status for p in payments} == {PaymentLedgerStatus.SETTLED}
-    assert all(p.invoice_no for p in payments)
+    assert {p.status for p in payments} == {PaymentLedgerStatus.CONFIRMED}
+    assert all(p.confirmation_no and p.invoice_no is None for p in payments)
     statuses = {m["billing_period"]: m["status"] for m in client.get(URL).data["months"]}
     assert [statuses[m.isoformat()] for m in chosen] == ["paid"] * 4
     assert statuses[_month(4).isoformat()] == "due"

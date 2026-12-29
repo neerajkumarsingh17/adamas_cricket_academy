@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { inputClass } from '../../../components/Field'
-import type { PersonLookupResult } from '../api/payment'
-import { paymentApi } from '../api/payment'
+import { useEffect, useState } from "react";
+import { inputClass } from "../../../components/Field";
+import type { PersonLookupResult } from "../api/payment";
+import { paymentApi } from "../api/payment";
 
 // Debounced search-as-you-type, modelled on the duplicate-check pattern in
 // features/enquiry/pages/EnquiryFormPage.tsx — but here the result is
@@ -20,30 +20,30 @@ export function PersonSearchField({
   selected,
   onSelect,
 }: {
-  selected: PersonLookupResult | null
-  onSelect: (person: PersonLookupResult | null) => void
+  selected: PersonLookupResult | null;
+  onSelect: (person: PersonLookupResult | null) => void;
 }) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<PersonLookupResult[]>([])
-  const [isOpen, setIsOpen] = useState(false)
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PersonLookupResult[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     if (query.length < 3) {
-      setResults([])
-      setIsOpen(false)
-      return
+      setResults([]);
+      setIsOpen(false);
+      return;
     }
     const timeout = setTimeout(() => {
       void paymentApi
         .searchPersons(query)
         .then((people) => {
-          setResults(people)
-          setIsOpen(true)
+          setResults(people);
+          setIsOpen(true);
         })
-        .catch(() => setResults([]))
-    }, 300)
-    return () => clearTimeout(timeout)
-  }, [query])
+        .catch(() => setResults([]));
+    }, 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   if (selected) {
     return (
@@ -64,7 +64,7 @@ export function PersonSearchField({
           Change
         </button>
       </div>
-    )
+    );
   }
 
   return (
@@ -87,9 +87,9 @@ export function PersonSearchField({
                   type="button"
                   className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-brand-50"
                   onClick={() => {
-                    onSelect(person)
-                    setQuery('')
-                    setIsOpen(false)
+                    onSelect(person);
+                    setQuery("");
+                    setIsOpen(false);
                   }}
                 >
                   <span>
@@ -100,7 +100,9 @@ export function PersonSearchField({
                       {person.student_code}
                     </span>
                   ) : (
-                    <span className="shrink-0 text-xs text-gray-400">not a student</span>
+                    <span className="shrink-0 text-xs text-gray-400">
+                      not a student
+                    </span>
                   )}
                 </button>
               </li>
@@ -109,5 +111,5 @@ export function PersonSearchField({
         </ul>
       )}
     </div>
-  )
+  );
 }

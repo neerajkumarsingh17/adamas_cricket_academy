@@ -285,9 +285,9 @@ def _record_ledger_payment(attempt: OnlinePayment, gateway_payment_id: str) -> s
         reference_no=gateway_payment_id,
         idempotency_key=f"{attempt.gateway}:{gateway_payment_id}",
     )
-    # The gateway has verified the money arrived, so there is no manual
-    # settlement step: settle now, which also issues the invoice.
-    services.mark_settled(payment, user=attempt.created_by)
+    # Recorded as CONFIRMED (receipt only). The invoice is issued when
+    # Administration / Academy Head approve it on the Payment approvals
+    # page after matching it against the bank statement (mark_settled).
     attempt.payment = payment
     attempt.save(update_fields=["payment", "updated_at"])
     return ""
@@ -295,7 +295,7 @@ def _record_ledger_payment(attempt: OnlinePayment, gateway_payment_id: str) -> s
 
 def _record_ledger_months(attempt: OnlinePayment, gateway_payment_id: str) -> str:
     """One gateway payment for several months (a student paying ahead):
-    one Payment per month, each settled with its own invoice. A month that
+    one Payment per month, each with its own receipt (invoice on approval). A month that
     was meanwhile recorded some other way is skipped, and its share flagged
     for a refund instead of being recorded twice."""
     from . import services
@@ -324,7 +324,6 @@ def _record_ledger_months(attempt: OnlinePayment, gateway_payment_id: str) -> st
             reference_no=gateway_payment_id,
             idempotency_key=f"{attempt.gateway}:{gateway_payment_id}:{month:%Y-%m}",
         )
-        services.mark_settled(payment, user=attempt.created_by)
         first = first or payment
     if first is not None:
         attempt.payment = first
