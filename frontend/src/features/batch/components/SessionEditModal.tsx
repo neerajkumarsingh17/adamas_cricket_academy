@@ -1,13 +1,17 @@
-import { useState } from 'react'
-import { ApiError } from '../../../api/client'
-import { Button } from '../../../components/Button'
-import { Field, inputClass } from '../../../components/Field'
-import { Modal } from '../../../components/Modal'
-import type { TrainingSession } from '../api/batch'
-import { useCoaches, useTrainingTypes, useUpdateSession } from '../hooks/useBatches'
+import { useState } from "react";
+import { ApiError } from "../../../api/client";
+import { Button } from "../../../components/Button";
+import { Field, inputClass } from "../../../components/Field";
+import { Modal } from "../../../components/Modal";
+import type { TrainingSession } from "../api/batch";
+import {
+  useCoaches,
+  useTrainingTypes,
+  useUpdateSession,
+} from "../hooks/useBatches";
 
 function errorMessage(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback
+  return error instanceof ApiError ? error.message : fallback;
 }
 
 // Schedule fields (date/start_time/end_time/coach) are only accepted by
@@ -21,22 +25,22 @@ export function SessionEditModal({
   session,
   onClose,
 }: {
-  session: TrainingSession
-  onClose: () => void
+  session: TrainingSession;
+  onClose: () => void;
 }) {
-  const { data: coaches } = useCoaches()
-  const { data: trainingTypes } = useTrainingTypes()
-  const updateSession = useUpdateSession(session.id)
+  const { data: coaches } = useCoaches();
+  const { data: trainingTypes } = useTrainingTypes();
+  const updateSession = useUpdateSession(session.id);
 
-  const isPast = session.date < new Date().toISOString().slice(0, 10)
+  const isPast = session.date < new Date().toISOString().slice(0, 10);
 
-  const [date, setDate] = useState(session.date)
-  const [startTime, setStartTime] = useState(session.start_time.slice(0, 5))
-  const [endTime, setEndTime] = useState(session.end_time.slice(0, 5))
-  const [coach, setCoach] = useState(session.coach)
-  const [trainingType, setTrainingType] = useState(session.training_type ?? '')
-  const [objective, setObjective] = useState(session.objective)
-  const [report, setReport] = useState(session.report)
+  const [date, setDate] = useState(session.date);
+  const [startTime, setStartTime] = useState(session.start_time.slice(0, 5));
+  const [endTime, setEndTime] = useState(session.end_time.slice(0, 5));
+  const [coach, setCoach] = useState(session.coach);
+  const [trainingType, setTrainingType] = useState(session.training_type ?? "");
+  const [objective, setObjective] = useState(session.objective);
+  const [report, setReport] = useState(session.report);
 
   async function onSubmit() {
     try {
@@ -48,8 +52,8 @@ export function SessionEditModal({
         training_type: trainingType || null,
         objective,
         report,
-      })
-      onClose()
+      });
+      onClose();
     } catch {
       // Surfaced below via updateSession.error
     }
@@ -60,8 +64,9 @@ export function SessionEditModal({
       <form className="space-y-4 p-5" onSubmit={(e) => e.preventDefault()}>
         {isPast && (
           <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-            This session is in the past, so its date, time and coach can no longer be changed —
-            only the training type, objective and report below.
+            This session is in the past, so its date, time and coach can no
+            longer be changed — only the training type, objective and report
+            below.
           </p>
         )}
 
@@ -145,7 +150,7 @@ export function SessionEditModal({
 
         {updateSession.isError && (
           <p className="text-sm text-red-600">
-            {errorMessage(updateSession.error, 'Could not save this session.')}
+            {errorMessage(updateSession.error, "Could not save this session.")}
           </p>
         )}
 
@@ -153,11 +158,15 @@ export function SessionEditModal({
           <Button variant="ghost" type="button" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" disabled={updateSession.isPending} onClick={() => void onSubmit()}>
-            {updateSession.isPending ? 'Saving…' : 'Save changes'}
+          <Button
+            type="button"
+            disabled={updateSession.isPending}
+            onClick={() => void onSubmit()}
+          >
+            {updateSession.isPending ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </form>
     </Modal>
-  )
+  );
 }

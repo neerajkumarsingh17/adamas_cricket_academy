@@ -150,7 +150,7 @@ def test_current_fee_uses_the_day_scholar_amount_for_a_non_residential_student(
     from apps.academics.batch.tests.factories import BatchEnrollmentFactory, BatchFactory
     from apps.admissions.student.tests.factories import StudentFactory
 
-    batch = BatchFactory(monthly_fee="3500.00", residential_monthly_fee="12000.00")
+    batch = BatchFactory(monthly_fee="3500.00", batch_type="non_residential")
     student = StudentFactory(residential=False, person=PersonFactory())
     BatchEnrollmentFactory(student=student, batch=batch)
     user = _user_with_role("administration")
@@ -169,7 +169,7 @@ def test_current_fee_uses_the_residential_amount_for_a_residential_student(
     from apps.academics.batch.tests.factories import BatchEnrollmentFactory, BatchFactory
     from apps.admissions.student.tests.factories import StudentFactory
 
-    batch = BatchFactory(monthly_fee="3500.00", residential_monthly_fee="12000.00")
+    batch = BatchFactory(monthly_fee="12000.00", batch_type="residential")
     student = StudentFactory(residential=True, person=PersonFactory())
     BatchEnrollmentFactory(student=student, batch=batch)
     user = _user_with_role("administration")

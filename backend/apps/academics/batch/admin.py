@@ -24,11 +24,12 @@ class BatchAdmin(admin.ModelAdmin):
         "coach",
         "venue",
         "capacity",
+        "batch_type",
+        "session",
         "monthly_fee",
-        "residential_monthly_fee",
         "is_active",
     ]
-    list_filter = ["age_category", "venue", "is_active"]
+    list_filter = ["batch_type", "session", "age_category", "venue", "is_active"]
     search_fields = ["name"]
     autocomplete_fields = ["age_category", "coach", "venue"]
 

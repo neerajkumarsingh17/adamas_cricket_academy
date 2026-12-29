@@ -38,8 +38,9 @@ class BatchFactory(DjangoModelFactory):
     weekdays = "1,3,5"
     start_time = datetime.time(16, 0)
     end_time = datetime.time(18, 0)
+    batch_type = "non_residential"
+    session = "evening"
     monthly_fee = "3500.00"
-    residential_monthly_fee = "12000.00"
 
 
 class BatchEnrollmentFactory(DjangoModelFactory):

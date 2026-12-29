@@ -6,7 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, ValidationError
 from rest_framework.response import Response
 
-from apps.academics.batch.models import Batch, Coach, TrainingSession
+from apps.academics.batch.models import Batch, BatchType, Coach, TrainingSession
 from apps.academics.batch.serializers import TrainingSessionSerializer
 from apps.core.models import TrainingType
 from apps.core.views import ModuleScopedViewSet
@@ -155,7 +155,17 @@ class SessionAttendanceViewSet(ModuleScopedViewSet):
     # a Coach can still reschedule/report on their own sessions, same
     # scope as cancel() just above.
     action_modules = {"delete_session": "batch_admin"}
+    # Residential batches take no attendance (academy rule) — their
+    # sessions aren't markable or reportable; delete_session still needs
+    # to reach them, so that one action keeps the full queryset.
     queryset = TrainingSession.objects.select_related("batch").all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "delete_session":
+            return qs
+        return qs.filter(batch__batch_type=BatchType.NON_RESIDENTIAL)
+
     serializer_class = TrainingSessionSerializer
 
     def filter_to_own(self, queryset):
@@ -227,7 +237,8 @@ class BatchReportViewSet(ModuleScopedViewSet):
     """
 
     module = "attendance"
-    queryset = Batch.objects.all()
+    # Residential batches take no attendance — no report for them.
+    queryset = Batch.objects.filter(batch_type=BatchType.NON_RESIDENTIAL)
     serializer_class = MonthlyReportSerializer
 
     def filter_to_own(self, queryset):

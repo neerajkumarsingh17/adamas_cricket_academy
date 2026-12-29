@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.functions import Lower
 
 from apps.admissions.student.models import Student
 from apps.core.models import AgeCategory, AuditedModel, TrainingType, Venue
@@ -30,6 +31,19 @@ class Coach(AuditedModel):
         return str(self.staff)
 
 
+class BatchType(models.TextChoices):
+    """Who the batch is for. A student is only ever enrolled in a batch of
+    their own type (Student.residential) — batch.services.enrol."""
+
+    RESIDENTIAL = "residential", "Residential"
+    NON_RESIDENTIAL = "non_residential", "Non-Residential"
+
+
+class BatchSession(models.TextChoices):
+    MORNING = "morning", "Morning"
+    EVENING = "evening", "Evening"
+
+
 class Batch(AuditedModel):
     name = models.CharField(max_length=100)
     # The branch this batch trains at. Nullable only for batches created
@@ -47,22 +61,37 @@ class Batch(AuditedModel):
     weekdays = models.CharField(max_length=20)
     start_time = models.TimeField()
     end_time = models.TimeField()
+    batch_type = models.CharField(max_length=20, choices=BatchType.choices)
+    session = models.CharField(max_length=10, choices=BatchSession.choices)
+    # The one monthly fee for this batch — residential or non-residential
+    # per batch_type, since only one kind of student is ever enrolled
+    # (replaced the old monthly_fee + residential_monthly_fee pair).
     monthly_fee = models.DecimalField(
-        max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
-    )
-    # A residential (boarding) student on this batch pays this instead of
-    # monthly_fee — apps.admissions.student.Student.residential decides
-    # which of the two a given student's payment defaults to (see
-    # apps.finance.payment's record-payment auto-fill). Always set,
-    # same as monthly_fee — not null=True, so "residential enrolment
-    # exists but nobody priced it" can't happen silently.
-    residential_monthly_fee = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
     )
     is_active = models.BooleanField(default=True)
 
+    class Meta:
+        constraints = [
+            # branch + type + session + name (case-insensitive): "Morning A"
+            # and "morning a" at the same branch/type/session are one batch.
+            models.UniqueConstraint(
+                "branch",
+                "batch_type",
+                "session",
+                Lower("name"),
+                name="unique_batch_branch_type_session_name",
+            )
+        ]
+
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def needs_attendance(self) -> bool:
+        """Academy rule: Non-Residential batches take attendance; Residential
+        batches don't (excluded from marking and reports)."""
+        return self.batch_type == BatchType.NON_RESIDENTIAL
 
 
 class BatchEnrollment(AuditedModel):

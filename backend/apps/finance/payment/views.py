@@ -143,9 +143,9 @@ class CurrentFeeView(APIView):
     """GET /payments/current-fee/?person=<id> — the amount RecordPayment-
     Form pre-fills for a "monthly coaching fee" payment: the fee chart's
     (core.FeeStructure) monthly fee for the student's seat; failing that,
-    from the person's active Student + active BatchEnrollment: `Batch.
-    residential_monthly_fee` if `Student.residential`, else `Batch.
-    monthly_fee`. Still just a default — the form field stays editable
+    from the person's active Student + active BatchEnrollment's `Batch.
+    monthly_fee` (one fee per batch; its type matches the student's).
+    Still just a default — the form field stays editable
     (CurrentFeeSerializer's own docstring).
 
     `apps.admissions.student`/`apps.academics.batch` are local imports,

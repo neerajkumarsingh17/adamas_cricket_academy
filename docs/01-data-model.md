@@ -291,6 +291,22 @@ not the raw student id), `status` (`active` / `replaced` / `expired` / `lost`),
 These are **deliberately thin**. Phase 2 replaces `batch_ref` with a real `Batch` FK.
 Do not build batch management here.
 
+### Batch (Phase 2 — `apps.academics.batch`)
+
+- `batch_type`: `residential` / `non_residential`. A student is enrolled only into a batch
+  of their own type (`Student.residential`), else `409 batch_type_mismatch`. The type
+  can't change while the batch has active enrolments.
+- `session`: `morning` / `evening` (a label; the actual times are `start_time`/`end_time`).
+- `monthly_fee`: the single required fee for the batch (the old
+  `residential_monthly_fee` was removed in migration `batch.0008`). The batch form
+  pre-fills it from the branch fee chart (`GET /batches/fee-suggestion/?branch=&batch_type=&weekdays=`
+  → `core.services.fees.fee_structure_for`; package = number of weekdays, residential =
+  all days, Indian price); staff can still edit it. When charging a student, the
+  student's own fee-chart row still takes priority; the batch fee is the fallback.
+- Unique: `branch` + `batch_type` + `session` + `lower(name)`.
+- Attendance is taken for **Non-Residential batches only** (`needs_attendance`);
+  Residential batches' sessions are excluded from marking and the attendance report.
+
 ---
 
 ## 6. Numbering

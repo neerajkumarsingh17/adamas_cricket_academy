@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { inputClass } from '../../../components/Field'
-import type { Student } from '../api/batch'
-import { batchApi } from '../api/batch'
+import { useEffect, useState } from "react";
+import { inputClass } from "../../../components/Field";
+import type { Student } from "../api/batch";
+import { batchApi } from "../api/batch";
 
 // Same debounced pick-from-dropdown shape as
 // features/payment/components/PersonSearchField.tsx, over students
@@ -10,46 +10,50 @@ export function StudentSearchField({
   selected,
   onSelect,
 }: {
-  selected: Student | null
-  onSelect: (student: Student | null) => void
+  selected: Student | null;
+  onSelect: (student: Student | null) => void;
 }) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Student[]>([])
-  const [isOpen, setIsOpen] = useState(false)
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Student[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
   // A failed search (e.g. no permission) must not look like "no student".
-  const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (query.length < 2) {
-      setResults([])
-      setIsOpen(false)
-      return
+      setResults([]);
+      setIsOpen(false);
+      return;
     }
     const timeout = setTimeout(() => {
       void batchApi
         .lookupStudents(query)
         .then((students) => {
-          setSearchError(null)
-          setResults(students)
-          setIsOpen(true)
+          setSearchError(null);
+          setResults(students);
+          setIsOpen(true);
         })
         .catch((err: unknown) => {
-          setResults([])
+          setResults([]);
           setSearchError(
-            err instanceof Error && err.message ? err.message : 'Could not search students.',
-          )
-          setIsOpen(true)
-        })
-    }, 300)
-    return () => clearTimeout(timeout)
-  }, [query])
+            err instanceof Error && err.message
+              ? err.message
+              : "Could not search students.",
+          );
+          setIsOpen(true);
+        });
+    }, 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   if (selected) {
     return (
       <div className="flex min-h-[44px] items-center justify-between rounded-md border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm">
         <span className="text-gray-900">
-          {selected.person.first_name} {selected.person.last_name}{' '}
-          <span className="font-mono text-xs text-gray-500">{selected.student_code}</span>
+          {selected.person.first_name} {selected.person.last_name}{" "}
+          <span className="font-mono text-xs text-gray-500">
+            {selected.student_code}
+          </span>
         </span>
         <button
           type="button"
@@ -59,7 +63,7 @@ export function StudentSearchField({
           Change
         </button>
       </div>
-    )
+    );
   }
 
   return (
@@ -84,13 +88,15 @@ export function StudentSearchField({
                   type="button"
                   className="block min-h-[44px] w-full px-3 py-2 text-left text-sm hover:bg-brand-50"
                   onClick={() => {
-                    onSelect(student)
-                    setQuery('')
-                    setIsOpen(false)
+                    onSelect(student);
+                    setQuery("");
+                    setIsOpen(false);
                   }}
                 >
-                  {student.person.first_name} {student.person.last_name}{' '}
-                  <span className="font-mono text-xs text-gray-500">{student.student_code}</span>
+                  {student.person.first_name} {student.person.last_name}{" "}
+                  <span className="font-mono text-xs text-gray-500">
+                    {student.student_code}
+                  </span>
                 </button>
               </li>
             ))
@@ -98,5 +104,5 @@ export function StudentSearchField({
         </ul>
       )}
     </div>
-  )
+  );
 }

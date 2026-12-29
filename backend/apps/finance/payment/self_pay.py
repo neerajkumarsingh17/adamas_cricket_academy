@@ -63,11 +63,8 @@ def monthly_fee_for(person) -> Decimal | None:
     )
     if enrollment is None:
         return None
-    return (
-        enrollment.batch.residential_monthly_fee
-        if student.residential
-        else enrollment.batch.monthly_fee
-    )
+    # One fee per batch — the batch's type already matches the student's.
+    return enrollment.batch.monthly_fee
 
 
 def monthly_payment_type() -> PaymentType | None:

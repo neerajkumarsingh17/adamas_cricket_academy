@@ -1057,6 +1057,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/batches/fee-suggestion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET /batches/fee-suggestion/?branch=&batch_type=&weekdays=1,3,5 —
+         *     the monthly fee the branch's fee chart sets for this kind of batch,
+         *     to pre-fill the batch form (still editable there). Residential is
+         *     "all days"; non-residential uses the number of weekdays as the
+         *     package. Indian-origin price, the chart's default.
+         */
+        get: operations["v1_batches_fee_suggestion_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/coaches/": {
         parameters: {
             query?: never;
@@ -2746,6 +2769,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parents/me/children/{student_id}/payments/pay-online/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A parent paying their child's monthly fee online — the same
+         *     apps.finance.payment.self_pay flow a student uses from My payments,
+         *     run for the child's Person. The child must be one of this parent's
+         *     own (`_own_children_queryset`): another family's child is a 404.
+         *     Amount always from the fee chart, never the request.
+         *
+         *     GET  /parents/me/children/{id}/payments/pay-online/  payment_self:view
+         *     POST /parents/me/children/{id}/payments/pay-online/  payment_self:add
+         */
+        get: operations["v1_parents_me_children_payments_pay_online_retrieve"];
+        put?: never;
+        /**
+         * @description A parent paying their child's monthly fee online — the same
+         *     apps.finance.payment.self_pay flow a student uses from My payments,
+         *     run for the child's Person. The child must be one of this parent's
+         *     own (`_own_children_queryset`): another family's child is a 404.
+         *     Amount always from the fee chart, never the request.
+         *
+         *     GET  /parents/me/children/{id}/payments/pay-online/  payment_self:view
+         *     POST /parents/me/children/{id}/payments/pay-online/  payment_self:add
+         */
+        post: operations["v1_parents_me_children_payments_pay_online_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parents/me/children/{student_id}/payments/pay-online/{id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST /parents/me/children/{id}/payments/pay-online/{attempt}/confirm/
+         *     — the checkout window's success report. payment_self:add, own child
+         *     only, and only that child's own checkout (self_pay.confirm 404s any
+         *     other attempt id).
+         */
+        post: operations["v1_parents_me_children_payments_pay_online_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parents/me/documents/": {
         parameters: {
             query?: never;
@@ -2903,9 +2984,9 @@ export interface paths {
          * @description GET /payments/current-fee/?person=<id> — the amount RecordPayment-
          *     Form pre-fills for a "monthly coaching fee" payment: the fee chart's
          *     (core.FeeStructure) monthly fee for the student's seat; failing that,
-         *     from the person's active Student + active BatchEnrollment: `Batch.
-         *     residential_monthly_fee` if `Student.residential`, else `Batch.
-         *     monthly_fee`. Still just a default — the form field stays editable
+         *     from the person's active Student + active BatchEnrollment's `Batch.
+         *     monthly_fee` (one fee per batch; its type matches the student's).
+         *     Still just a default — the form field stays editable
          *     (CurrentFeeSerializer's own docstring).
          *
          *     `apps.admissions.student`/`apps.academics.batch` are local imports,
@@ -4752,10 +4833,11 @@ export interface components {
             readonly start_time: string;
             /** Format: time */
             readonly end_time: string;
+            readonly batch_type: components["schemas"]["BatchTypeEnum"];
+            readonly session: components["schemas"]["SessionEnum"];
             /** Format: decimal */
             readonly monthly_fee: string;
-            /** Format: decimal */
-            readonly residential_monthly_fee: string;
+            readonly needs_attendance: boolean;
             readonly is_active: boolean;
             readonly enrolled_count: number;
             readonly seats_available: number;
@@ -4778,6 +4860,12 @@ export interface components {
             readonly fee_status: string;
         };
         /**
+         * @description * `residential` - Residential
+         *     * `non_residential` - Non-Residential
+         * @enum {string}
+         */
+        BatchTypeEnum: "residential" | "non_residential";
+        /**
          * @description POST /batches/ and PUT/PATCH /batches/{id}/ body — distinct from
          *     BatchSerializer, which is entirely read_only_fields (nested Coach,
          *     computed enrolled_count/seats_available) and so can't be reused here.
@@ -4798,10 +4886,10 @@ export interface components {
             start_time: string;
             /** Format: time */
             end_time: string;
+            batch_type: components["schemas"]["BatchTypeEnum"];
+            session: components["schemas"]["SessionEnum"];
             /** Format: decimal */
             monthly_fee: string;
-            /** Format: decimal */
-            residential_monthly_fee: string;
             is_active?: boolean;
         };
         /**
@@ -5113,6 +5201,17 @@ export interface components {
             monthly_fee: string;
             /** Format: uuid */
             fee_head: string | null;
+        };
+        /**
+         * @description The branch fee chart's monthly fee for a batch's type + package
+         *     (days a week = how many weekdays it trains). `monthly_fee` is null when
+         *     the chart has no matching row — the form then leaves the fee empty.
+         */
+        FeeSuggestion: {
+            /** Format: decimal */
+            monthly_fee: string | null;
+            days_per_week: number | null;
+            fee_source: string | null;
         };
         /**
          * @description * `M` - Male
@@ -5893,10 +5992,10 @@ export interface components {
             start_time?: string;
             /** Format: time */
             end_time?: string;
+            batch_type?: components["schemas"]["BatchTypeEnum"];
+            session?: components["schemas"]["SessionEnum"];
             /** Format: decimal */
             monthly_fee?: string;
-            /** Format: decimal */
-            residential_monthly_fee?: string;
             is_active?: boolean;
         };
         PatchedDocument: {
@@ -6374,6 +6473,12 @@ export interface components {
         SelfPayStart: {
             months: string[];
         };
+        /**
+         * @description * `morning` - Morning
+         *     * `evening` - Evening
+         * @enum {string}
+         */
+        SessionEnum: "morning" | "evening";
         /**
          * @description * `enquiry` - Enquiry
          *     * `direct` - Direct
@@ -8114,6 +8219,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchEnrollment"];
+                };
+            };
+        };
+    };
+    v1_batches_fee_suggestion_retrieve: {
+        parameters: {
+            query: {
+                /**
+                 * @description * `residential` - Residential
+                 *     * `non_residential` - Non-Residential
+                 */
+                batch_type: "residential" | "non_residential";
+                branch: string;
+                weekdays?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeSuggestion"];
                 };
             };
         };
@@ -9980,6 +10112,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    v1_parents_me_children_payments_pay_online_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfPayQuote"];
+                };
+            };
+        };
+    };
+    v1_parents_me_children_payments_pay_online_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfPayStart"];
+                "application/x-www-form-urlencoded": components["schemas"]["SelfPayStart"];
+                "multipart/form-data": components["schemas"]["SelfPayStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerCheckoutResponse"];
+                };
+            };
+        };
+    };
+    v1_parents_me_children_payments_pay_online_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlinePaymentPayload"];
+                "application/x-www-form-urlencoded": components["schemas"]["OnlinePaymentPayload"];
+                "multipart/form-data": components["schemas"]["OnlinePaymentPayload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlinePayment"];
+                };
             };
         };
     };

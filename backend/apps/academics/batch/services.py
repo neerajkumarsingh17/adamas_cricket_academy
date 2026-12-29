@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from .models import Batch, BatchEnrollment, TrainingSession
+from .models import Batch, BatchEnrollment, BatchType, TrainingSession
 
 
 class BatchFull(APIException):
@@ -19,6 +19,16 @@ class StudentAlreadyEnrolled(APIException):
     status_code = 409
     default_code = "student_already_enrolled"
     default_detail = "This student already has an active batch enrolment."
+
+
+class BatchTypeMismatch(APIException):
+    status_code = 409
+    default_code = "batch_type_mismatch"
+
+    def __init__(self, *, residential: bool):
+        kind = "a residential" if residential else "a non-residential"
+        other = "Residential" if residential else "Non-Residential"
+        super().__init__(detail=f"This is {kind} student — enrol them in a {other} batch.")
 
 
 class BatchAlreadyStarted(APIException):
@@ -46,6 +56,8 @@ def enrol(student, batch: Batch, from_date: datetime.date) -> BatchEnrollment:
     first commits, then re-reads a now-full batch.
     """
     batch = Batch.objects.select_for_update().get(pk=batch.pk)
+    if (batch.batch_type == BatchType.RESIDENTIAL) != bool(student.residential):
+        raise BatchTypeMismatch(residential=bool(student.residential))
     _check_capacity(batch)
     if BatchEnrollment.objects.filter(student=student, is_active=True).exists():
         raise StudentAlreadyEnrolled()

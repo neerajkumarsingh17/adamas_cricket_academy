@@ -14,7 +14,7 @@ from apps.finance.payment.serializers import ConfirmCheckoutSerializer
 
 from . import services
 from .filters import AdmissionFilter
-from .models import Admission, AdmissionStep
+from .models import Admission, AdmissionCategory, AdmissionStep
 from .serializers import (
     AdmissionChecklistItemSerializer,
     AdmissionIntakeWriteSerializer,
@@ -164,6 +164,14 @@ class AdmissionViewSet(ModuleScopedViewSet):
             except DjangoValidationError as exc:
                 _raise_as_drf_validation_error(exc)
             intake.save()
+            if "admission_category" in intake_serializer.validated_data:
+                # One source of truth for the seat: keep Admission.residential
+                # (copied onto the Student at approval) in step with the
+                # wizard's Residential / Non-residential choice.
+                residential = intake.admission_category == AdmissionCategory.RESIDENTIAL
+                if admission.residential != residential:
+                    admission.residential = residential
+                    admission.save(update_fields=["residential", "updated_at"])
 
         admission_data = {k: v for k, v in request.data.items() if k == "residential"}
         if admission_data:

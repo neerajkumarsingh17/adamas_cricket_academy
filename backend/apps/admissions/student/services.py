@@ -14,7 +14,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.admissions.admission.models import Admission, AdmissionSource, AdmissionStep
+from apps.admissions.admission.models import (
+    Admission,
+    AdmissionCategory,
+    AdmissionSource,
+    AdmissionStep,
+)
 from apps.admissions.admission.state import AdmissionStateMachine, DirectAdmissionStateMachine
 from apps.core.models import ApprovalRequest, ApprovalStatus
 from apps.core.services import approvals
@@ -121,15 +126,14 @@ def approve_admission(admission: Admission, *, user) -> Student:
     # above guarantees them for source=DIRECT before this point.
     assert admission.person is not None
 
+    residential = _seat_is_residential(admission)
     student = Student.objects.create(
-        student_code=next_student_code(
-            branch_for_admission(admission), residential=admission.residential
-        ),
+        student_code=next_student_code(branch_for_admission(admission), residential=residential),
         person=admission.person,
         admission=admission,
         admission_date=approved_at.date(),
         programme=admission.programme,
-        residential=admission.residential,
+        residential=residential,
         status=StudentStatus.ACTIVE,
     )
     StudentStatusHistory.objects.create(
@@ -438,6 +442,22 @@ def composite_profile(student: Student) -> dict:
             "status": student.status,
         },
     }
+
+
+def _seat_is_residential(admission: Admission) -> bool:
+    """The seat staff actually chose. The direct-admission wizard records it
+    as intake.admission_category and never set Admission.residential, so
+    residential seats were approved as non-residential students (NR code,
+    "Residential: No"). The intake wins when there is one; Admission.residential
+    is brought in line so the two can't disagree afterwards."""
+    intake = getattr(admission, "intake", None)
+    if intake is None:
+        return admission.residential
+    residential = intake.admission_category == AdmissionCategory.RESIDENTIAL
+    if admission.residential != residential:
+        admission.residential = residential
+        admission.save(update_fields=["residential", "updated_at"])
+    return residential
 
 
 @transaction.atomic
