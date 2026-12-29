@@ -3,7 +3,6 @@ from pathlib import Path
 
 import environ
 from celery.schedules import crontab
-from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -13,6 +12,12 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env.bool("DEBUG", default=False)
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
+
+# nginx terminates TLS and always sets X-Forwarded-Proto (overwriting any
+# client-supplied value), so Django can tell the original request was HTTPS.
+# Without this, SECURE_SSL_REDIRECT loops and absolute URLs (pagination
+# `next`, presigned callbacks) come out as http://.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -187,19 +192,6 @@ LOGGING = {
         "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },
 }
-
-# Login OTP (apps.iam.services). "console" generates the code locally and
-# logs it; "msg91" has MSG91 generate, SMS and verify it (apps.iam.msg91).
-OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")
-MSG91_API_KEY = env("MSG91_API_KEY", default="")
-MSG91_TEMPLATE_ID = env("MSG91_TEMPLATE_ID", default="")
-# OTP validity in minutes — sent to MSG91 as otp_expiry and as the DLT
-# template's VAR2. Read from the existing `Message_validation_time` key.
-MSG91_OTP_EXPIRY_MINUTES = env.int("Message_validation_time", default=5)
-if OTP_SMS_BACKEND == "msg91" and not (MSG91_API_KEY and MSG91_TEMPLATE_ID):
-    raise ImproperlyConfigured(
-        "OTP_SMS_BACKEND=msg91 requires MSG91_API_KEY and MSG91_TEMPLATE_ID."
-    )
 
 # Online fee collection (direct-admission desk checkout + payment links).
 # PAYMENT_GATEWAY picks the adapter in apps.finance.payment.gateways —
