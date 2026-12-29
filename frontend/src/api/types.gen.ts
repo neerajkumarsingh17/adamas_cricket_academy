@@ -5002,6 +5002,8 @@ export interface components {
         CurrentFee: {
             /** Format: decimal */
             amount: string | null;
+            /** Format: date */
+            first_billing_month: string | null;
         };
         /**
          * @description GET /api/v1/dashboards/me — apps.core.services.dashboards.build_dashboard().

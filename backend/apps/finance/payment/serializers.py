@@ -14,6 +14,9 @@ class CurrentFeeSerializer(serializers.Serializer):
     """
 
     amount = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    # The earliest month a monthly fee can be recorded for: the student's
+    # admission month (null when the person isn't an active student).
+    first_billing_month = serializers.DateField(allow_null=True)
 
 
 class AdmissionPaymentSerializer(serializers.ModelSerializer):

@@ -3,8 +3,11 @@ import { createPortal } from 'react-dom'
 
 // A shared overlay dialog shell — StatusChangeDialog's ad-hoc
 // `fixed inset-0 ... bg-black/30` pattern, generalised: consistent
-// backdrop, escape-to-close, click-outside-to-close, and a title bar with
-// a close button, so every modal in the app looks and behaves the same.
+// backdrop, and a title bar with a close button, so every modal in the
+// app looks and behaves the same. While it's open the rest of the app is
+// frozen (no clicks, no scrolling behind it); clicking outside does
+// nothing — it closes only from its ✕ / Close / Cancel buttons (or Esc,
+// for keyboard users), so a stray click never throws away a half-filled form.
 //
 // Rendered through a portal into document.body rather than inline: a
 // caller that opens a Modal from inside a <li> or <table> (e.g.
@@ -33,16 +36,26 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
+  // Freeze the page behind: no background scrolling while open.
+  useEffect(() => {
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [])
+
   const widthClass = { md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl' }[size]
 
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
-      onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className={`flex max-h-[85vh] w-full ${widthClass} flex-col overflow-hidden rounded-xl bg-white shadow-2xl`}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
           <h2 className="text-sm font-semibold text-gray-900">{title}</h2>

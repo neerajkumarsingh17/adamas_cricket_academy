@@ -359,6 +359,9 @@ def _check_ledger_ready(person, payment_type, billing_period, amount: Decimal) -
             raise ValidationError({"billing_period": "Required for a recurring payment type."})
         if billing_period.day != 1:
             raise ValidationError({"billing_period": "Must be the first of the month."})
+        from .self_pay import assert_not_before_admission
+
+        assert_not_before_admission(person, billing_period)
         if Payment.objects.filter(
             person=person, payment_type=payment_type, billing_period=billing_period
         ).exists():

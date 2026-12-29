@@ -38,6 +38,11 @@ def record_payment(
         if existing is not None:
             return existing
 
+    if payment_type.is_recurring:
+        from .self_pay import assert_not_before_admission
+
+        assert_not_before_admission(person, billing_period)
+
     payment = Payment(
         person=person,
         payment_type=payment_type,
