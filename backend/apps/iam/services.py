@@ -15,7 +15,8 @@ import secrets
 import redis
 from django.conf import settings
 from django.utils import timezone
-from rest_framework.exceptions import Throttled, ValidationError
+from rest_framework import status
+from rest_framework.exceptions import APIException, Throttled, ValidationError
 
 from apps.people.services import (
     MOBILE_LOGIN_TAKEN_MESSAGE,
@@ -99,23 +100,52 @@ def _enforce_rate_limit(mobile: str) -> None:
         raise Throttled(wait=wait if wait and wait > 0 else OTP_RATE_WINDOW_SECONDS)
 
 
+class MobileNotRegistered(APIException):
+    """The number has no portal login: tell the user how to get one
+    (academy rule) instead of pretending an OTP was sent."""
+
+    status_code = status.HTTP_404_NOT_FOUND
+    default_code = "mobile_not_registered"
+
+    def __init__(self, contact_number: str = ""):
+        message = "This mobile number is not registered. Please register through the academy"
+        message += f" — contact {contact_number}." if contact_number else " office."
+        super().__init__(detail=message)
+
+
+def academy_contact_number() -> str:
+    """Master data first: the default branch's contact number, else any
+    active branch's; else settings.ACADEMY_CONTACT_NUMBER; else ""."""
+    from apps.core.models import Branch
+
+    number = (
+        Branch.objects.filter(is_active=True)
+        .exclude(contact_number="")
+        .order_by("-is_default", "name")
+        .values_list("contact_number", flat=True)
+        .first()
+    )
+    return str(number or getattr(settings, "ACADEMY_CONTACT_NUMBER", "") or "")
+
+
 def request_otp(mobile: str, *, send: bool = True) -> None:
     """POST /auth/otp/request: rate-limit, then either ask MSG91 to generate
     and send the code, or generate it locally and hand it to send_otp_sms.
 
     send=False (the number has no login): rate-limited exactly the same,
-    but nothing is generated or sent — no SMS spend on a number that can
-    never verify, and no SMS-bombing of arbitrary numbers at our cost.
+    then MobileNotRegistered (404) telling them to register through the
+    academy — nothing is generated or sent, so no SMS spend on a number that
+    can never verify, and no SMS-bombing of arbitrary numbers at our cost.
     """
     if not send:
+        # Rate-limited first, so the "not registered" answer below can't be
+        # used to check numbers in bulk.
         _enforce_rate_limit(mobile)
-        # Logged (last 4 digits only) so "OTP sent but no SMS / nothing
-        # at MSG91" is diagnosable from the server log.
         logger.info(
             "OTP request for ******%s: no single active login on this number — no SMS sent.",
             mobile[-4:],
         )
-        return
+        raise MobileNotRegistered(academy_contact_number())
     if _uses_msg91(mobile):
         _enforce_rate_limit(mobile)
         msg91.send_otp(

@@ -210,6 +210,9 @@ LOGGING = {
 # Login OTP (apps.iam.services). "console" generates the code locally and
 # logs it; "msg91" has MSG91 generate, SMS and verify it (apps.iam.msg91).
 OTP_SMS_BACKEND = env("OTP_SMS_BACKEND", default="console")
+# Shown on the login screen when a mobile number isn't registered, only if
+# no active Branch has a contact_number set (Branch master data wins).
+ACADEMY_CONTACT_NUMBER = env("ACADEMY_CONTACT_NUMBER", default="")
 MSG91_API_KEY = env("MSG91_API_KEY", default="")
 MSG91_TEMPLATE_ID = env("MSG91_TEMPLATE_ID", default="")
 # OTP validity in minutes — sent to MSG91 as otp_expiry and as the DLT
