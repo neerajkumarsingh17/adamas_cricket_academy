@@ -19,7 +19,6 @@ from rest_framework.exceptions import Throttled, ValidationError
 
 from apps.people.services import (
     MOBILE_LOGIN_TAKEN_MESSAGE,
-    mobile_has_other_login,
     normalize_mobile_e164,
 )
 
@@ -175,7 +174,16 @@ def get_or_create_user_for_person(person, *, role_code: str) -> tuple:
     student login-access action (role="student") so the provisioning rule
     — including the collision guard below — only lives in one place.
 
-    Returns `(user, created)`.
+    Shared number between a parent and a student (family phone) — the
+    **student owns the login** (academy rule): OTP on that number opens
+    the student's profile, never the parent's.
+      - role="student" while a parent-only login holds the number: that
+        parent login is deactivated and the student's is created.
+      - role="parent" while a student login holds the number: no parent
+        login is created; returns `(None, False)`.
+    Any other clash (e.g. two students) is still a 400.
+
+    Returns `(user, created)`; `user` is None only in the skipped-parent case.
     """
     from .models import Role, User, UserRole
 
@@ -183,13 +191,25 @@ def get_or_create_user_for_person(person, *, role_code: str) -> tuple:
     created = False
     if user is None:
         # OTPVerifyView._find_user_by_mobile requires *exactly one* active
-        # User per mobile number — a second Person sharing that number
-        # (e.g. a family phone) would make login permanently ambiguous for
-        # both. Caught here, at the one place a User first gets created
-        # for a Person, rather than surfacing as an inexplicable login
-        # failure later.
-        if mobile_has_other_login(person.mobile, exclude_person_id=person.pk):
-            raise ValidationError({"mobile": MOBILE_LOGIN_TAKEN_MESSAGE})
+        # User per mobile number — two active logins on one number would
+        # lock both people out.
+        holders = list(
+            User.objects.filter(person__mobile=person.mobile, is_active=True).exclude(
+                person_id=person.pk
+            )
+        )
+        if holders:
+            holder_roles = {
+                u.pk: set(u.user_roles.values_list("role__code", flat=True)) for u in holders
+            }
+            if role_code == "parent" and any("student" in roles for roles in holder_roles.values()):
+                return None, False  # the student keeps the number
+            if role_code == "student" and all(
+                "parent" in roles and "student" not in roles for roles in holder_roles.values()
+            ):
+                _hand_number_to_student(holders)
+            else:
+                raise ValidationError({"mobile": MOBILE_LOGIN_TAKEN_MESSAGE})
         user = User.objects.create(login_id=person.mobile, person=person, is_active=True)
         user.set_unusable_password()
         user.save(update_fields=["password"])
@@ -200,6 +220,22 @@ def get_or_create_user_for_person(person, *, role_code: str) -> tuple:
         user=user, role=role, defaults={"valid_from": timezone.localdate()}
     )
     return user, created
+
+
+def _hand_number_to_student(parent_logins) -> None:
+    """Deactivate parent-only logins on a number a student is taking over.
+    Their login_id (the mobile, unique) is released so the student's login
+    can use it; the row is kept (audit trail, reversible by an admin)."""
+    from apps.people.models import Guardian
+
+    for login in parent_logins:
+        logger.warning(
+            "Parent login %s deactivated: its mobile now belongs to a student login.", login.pk
+        )
+        login.is_active = False
+        login.login_id = f"{login.login_id}~superseded~{str(login.pk)[:8]}"
+        login.save(update_fields=["is_active", "login_id"])
+        Guardian.objects.filter(person_id=login.person_id).update(portal_access=False)
 
 
 def send_otp_sms(mobile: str, otp: str) -> None:

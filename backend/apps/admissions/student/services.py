@@ -514,9 +514,13 @@ def link_guardian(
         raise ValidationError(errors) from exc
 
     if grant_portal_access:
-        guardian.portal_access = True
-        guardian.save(update_fields=["portal_access"])
-        get_or_create_user_for_person(person, role_code="parent")
+        # None when a student login already holds this mobile (family
+        # phone): the student owns the number, so the parent gets no
+        # login of their own — see get_or_create_user_for_person.
+        parent_login, _ = get_or_create_user_for_person(person, role_code="parent")
+        if parent_login is not None:
+            guardian.portal_access = True
+            guardian.save(update_fields=["portal_access"])
 
     return student_guardian
 

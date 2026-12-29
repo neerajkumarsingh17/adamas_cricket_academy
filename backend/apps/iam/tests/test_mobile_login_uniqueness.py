@@ -120,3 +120,100 @@ def test_granting_a_student_login_on_a_taken_number_is_400_and_changes_nothing(s
     assert "mobile" in response.data["field_errors"]
     student.person.refresh_from_db()
     assert student.person.mobile == before  # rolled back, not half-applied
+
+
+# ── Shared parent/student number: the student owns the login ─────────────
+
+
+def _admin_client():
+    admin = UserFactory(person=PersonFactory())
+    UserRole.objects.create(
+        user=admin,
+        role=Role.objects.get(code="administration"),
+        valid_from=datetime.date(2020, 1, 1),
+    )
+    client = APIClient()
+    client.force_authenticate(admin)
+    return client
+
+
+def _parent_login_on(mobile: str):
+    from apps.iam.services import get_or_create_user_for_person
+
+    user, _ = get_or_create_user_for_person(PersonFactory(mobile=mobile), role_code="parent")
+    return user
+
+
+@pytest.mark.django_db
+def test_student_login_on_the_parents_number_takes_it_over(seeded_roles):
+    from unittest.mock import patch
+
+    from apps.people.models import Guardian
+
+    parent_login = _parent_login_on(TAKEN)
+    Guardian.objects.create(person=parent_login.person, portal_access=True)
+    student = StudentFactory()
+
+    response = _admin_client().post(
+        f"/api/v1/students/{student.id}/login-access/", {"mobile": TAKEN}, format="json"
+    )
+
+    assert response.status_code == 200, response.data
+    parent_login.refresh_from_db()
+    assert parent_login.is_active is False
+    assert not Guardian.objects.get(person=parent_login.person).portal_access
+
+    # OTP on that number now logs in as the student.
+    client = APIClient()
+    with patch("apps.iam.services.send_otp_sms") as mock_send:
+        client.post("/api/v1/auth/otp/request/", {"mobile": TAKEN})
+    otp = mock_send.call_args[0][1]
+    verify = client.post("/api/v1/auth/otp/verify/", {"mobile": TAKEN, "otp": otp})
+    assert verify.status_code == 200
+    from rest_framework_simplejwt.tokens import AccessToken
+
+    from apps.iam.models import User
+
+    user_id = AccessToken(verify.data["access"])["user_id"]
+    assert str(User.objects.get(pk=user_id).person_id) == str(student.person_id)
+
+
+@pytest.mark.django_db
+def test_linking_a_guardian_on_the_students_number_creates_no_parent_login(seeded_roles):
+    from apps.iam.models import User
+    from apps.people.models import Guardian
+
+    student = StudentFactory()
+    _admin_client().post(
+        f"/api/v1/students/{student.id}/login-access/", {"mobile": TAKEN}, format="json"
+    )
+    guardian_person = PersonFactory(mobile=TAKEN)
+
+    response = _admin_client().post(
+        f"/api/v1/students/{student.id}/guardians/",
+        {
+            "person_id": str(guardian_person.id),
+            "relationship": "father",
+            "is_primary": False,
+            "is_emergency_contact": False,
+            "grant_portal_access": True,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data  # the link itself is made
+    assert not User.objects.filter(person=guardian_person).exists()
+    assert not Guardian.objects.get(person=guardian_person).portal_access
+
+
+@pytest.mark.django_db
+def test_two_students_still_cannot_share_a_login_number(seeded_roles):
+    first, second = StudentFactory(), StudentFactory()
+    client = _admin_client()
+    client.post(f"/api/v1/students/{first.id}/login-access/", {"mobile": TAKEN}, format="json")
+
+    response = client.post(
+        f"/api/v1/students/{second.id}/login-access/", {"mobile": TAKEN}, format="json"
+    )
+
+    assert response.status_code == 400
